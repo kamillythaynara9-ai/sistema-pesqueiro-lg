@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Sistema Pesqueiro LG</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#1a194e">
+  <meta property="og:title" content="Sistema Pesqueiro LG">
+  <meta property="og:description" content="Pedidos do lago e do restaurante, comandas e caixa.">
+  <meta property="og:image" content="og.jpg">
+  <link rel="icon" href="img/icone.png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="sistema.css">
+</head>
+<body>
+  <div class="abertura" id="abertura" aria-hidden="true"><img src="img/logo-branca.png" alt=""></div>
+
+  <!-- Login -->
+  <section class="login" id="telaLogin" hidden>
+    <div class="login-foto">
+      <img src="img/logo-branca.png" alt="Pesqueiro LG" class="login-logo">
+      <p>Pedidos do lago e do restaurante, comandas e caixa num lugar só.</p>
+    </div>
+    <form class="login-form" id="formLogin" novalidate>
+      <h1>Entrar no sistema</h1>
+      <p class="sub">Acesso só da equipe do Pesqueiro LG.</p>
+      <label class="campo"><span>E-mail</span><input name="email" autocomplete="username" required></label>
+      <label class="campo"><span>Senha</span><input name="senha" type="password" autocomplete="current-password" required></label>
+      <p class="erro-form" id="erroLogin" role="alert" hidden></p>
+      <button class="btn" type="submit">Entrar</button>
+      <p class="dica-demo" id="dicaDemo" hidden>Demonstração: usuário <b>demo</b> e senha <b>demo</b>.</p>
+    </form>
+  </section>
+
+  <!-- Sistema -->
+  <div class="sistema" id="telaSistema" hidden>
+    <aside class="lateral">
+      <img src="img/logo-branca.png" alt="Pesqueiro LG" class="lateral-logo">
+      <nav class="menu" id="menu" aria-label="Seções">
+        <button data-vista="pedidos"><svg viewBox="0 0 24 24"><path d="M3 11h18M5 11a7 7 0 0 1 14 0M12 4V3M4 15h16l-1 3H5z"/></svg><span>Pedidos</span><b class="cont" id="contPedidos"></b></button>
+        <button data-vista="comandas"><svg viewBox="0 0 24 24"><path d="M5 2v20l2.5-1.5L10 22l2-1.5 2 1.5 2.5-1.5L19 22V2l-2.5 1.5L14 2l-2 1.5L10 2 7.5 3.5z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg><span>Comandas</span><b class="cont" id="contComandas"></b></button>
+        <button data-vista="pontos"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Pontos</span><b class="cont alerta" id="contChamados"></b></button>
+        <button data-vista="cardapio"><svg viewBox="0 0 24 24"><path d="M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4z"/><path d="M8 9h8M8 13h6"/></svg><span>Cardápio</span></button>
+        <button data-vista="qr"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg><span>QR codes</span></button>
+        <button data-vista="resumo"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Resumo do dia</span></button>
+      </nav>
+      <div class="lateral-pe">
+        <span id="quem"></span>
+        <button class="sair" id="sair">Sair</button>
+      </div>
+    </aside>
+
+    <main class="principal">
+      <header class="barra">
+        <div>
+          <h1 id="titulo">Pedidos</h1>
+          <p id="subtitulo" class="sub"></p>
+        </div>
+        <div class="barra-acoes">
+          <span class="relogio" id="relogio"></span>
+          <button class="btn sec pequeno" id="som" title="Aviso sonoro de pedido novo" aria-pressed="true">Som ligado</button>
+          <button class="btn pequeno" id="simular" hidden>Simular pedido do lago</button>
+        </div>
+      </header>
+      <div id="vista" class="vista"></div>
+    </main>
+  </div>
+
+  <div class="gaveta-fundo" id="gavetaFundo" hidden></div>
+  <aside class="gaveta" id="gaveta" role="dialog" aria-modal="true" hidden></aside>
+  <div class="aviso" id="aviso" role="status" hidden></div>
+  <div id="impressao" class="impressao"></div>
+
+  <script src="config.js"></script>
+  <script src="vendor/supabase.min.js"></script>
+  <script src="vendor/qrcode.min.js"></script>
+  <script src="dados.js"></script>
+  <script src="loja.js"></script>
+  <script src="sistema.js"></script>
+</body>
+</html>
