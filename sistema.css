@@ -148,7 +148,7 @@ button { cursor: pointer; }
 .etq.cinza { background: var(--superficie-2); color: var(--suave); }
 
 /* ---------- chamados ---------- */
-.chamados { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 10px; margin-bottom: 18px; }
+.chamados { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr)); gap: 10px; margin-bottom: 18px; }
 .chamado { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--laranja-suave); border: 1.5px solid var(--laranja); }
 .chamado .ico { width: 36px; height: 36px; border-radius: 10px; background: var(--laranja); color: #fff; display: grid; place-items: center; flex: none; animation: pulsar 1.6s ease-in-out infinite; }
 .chamado .ico svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -294,7 +294,75 @@ button { cursor: pointer; }
 @media (prefers-color-scheme: dark) { .aviso { background: #fff; color: var(--marinho-2); } }
 .aviso.erro { background: var(--perigo); color: #fff; }
 
-/* ---------- impressão dos QR codes ---------- */
+/* ---------- lagos e fichas ---------- */
+.etq.lg { background: var(--azul-suave); color: var(--texto); }
+.etq.lg-esportivo { background: var(--laranja-suave); color: var(--laranja-texto); }
+.etq.lg-tilapia { background: var(--ok-suave); color: var(--ok); }
+.etq.lg-aviso { background: var(--laranja-suave); color: var(--laranja-texto); border: 1px solid var(--laranja); }
+.ficha { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-width: 52px; padding: 4px 8px 5px; border-radius: 10px; background: var(--marinho); color: #fff; font-weight: 800; font-size: 22px; line-height: 1; font-variant-numeric: tabular-nums; flex: none; }
+.ficha small { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; opacity: .75; margin-bottom: 2px; }
+@media (prefers-color-scheme: dark) { .ficha { background: #3b3a8f; } }
+.ped-topo .onde { display: flex; flex-direction: column; gap: 4px; min-width: 0; align-items: flex-start; }
+.ped-topo .quem { font-size: 12.5px; color: var(--suave); margin: 0; }
+.ped-topo .tempo { align-self: flex-start; }
+.ped-caixa { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; padding-top: 10px; border-top: 1px solid var(--linha); }
+.ped-caixa .valor { font-weight: 800; font-variant-numeric: tabular-nums; }
+.lancado { display: inline-flex; align-items: center; gap: 7px; border: 1.5px dashed var(--laranja); background: transparent; color: var(--laranja-texto); border-radius: 999px; padding: 5px 11px 5px 7px; font-weight: 700; font-size: 12.5px; white-space: nowrap; }
+.lancado i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; display: grid; place-items: center; }
+.lancado[aria-pressed="true"] { border-style: solid; border-color: var(--ok); background: var(--ok-suave); color: var(--ok); }
+.lancado[aria-pressed="true"] i { background: var(--ok); border-color: var(--ok); }
+.lancado[aria-pressed="true"] i::after { content: ''; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
+.faixa-caixa { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--laranja-suave); border: 1.5px solid var(--laranja); border-radius: 12px; padding: 12px 14px; margin-bottom: 16px; font-size: 13.5px; }
+.faixa-caixa b { display: block; }
+.faixa-caixa > button { margin-left: auto; }
+.filtro .n { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 99px; background: var(--laranja); color: #fff; font-size: 11.5px; }
+.chamado.vai { background: var(--ok-suave); border-color: var(--ok); }
+.chamado.vai .ico { background: var(--ok); }
+.chamado { flex-wrap: wrap; }
+.chamado .txt { flex: 1 1 200px; }
+.chamado .btn { flex: none; }
+tr.riscado td, .ped-gav.riscado { opacity: .5; }
+tr.riscado td:nth-child(3), .ped-gav.riscado ul { text-decoration: line-through; }
+.busca { display: flex; align-items: center; gap: 8px; border: 1.5px solid var(--linha); background: var(--superficie); border-radius: 999px; padding: 0 14px; color: var(--suave); }
+.busca:focus-within { border-color: var(--laranja); }
+.busca input { border: 0; background: transparent; outline: none; padding: 9px 0; width: 120px; font-weight: 700; color: var(--texto); }
+.cmd .l1 { align-items: center; }
+.cmd-quem { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
+.cmd-quem .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.gaveta-topo .ficha { background: #fff; color: var(--marinho); }
+.gaveta-topo .ficha small { color: var(--marinho); }
+.ped-gav { padding: 10px 0; border-bottom: 1px solid var(--linha); }
+.ped-gav:first-of-type { padding-top: 0; }
+.pg-topo { display: flex; align-items: center; gap: 10px; }
+.pg-topo .sub { flex: 1; font-size: 12.5px; }
+.ped-gav .ped-caixa { margin: 6px 0 0; border-top: 0; padding-top: 4px; }
+.alerta-txt { color: var(--laranja-texto); font-weight: 700; margin: 0 0 10px; }
+.ok-txt { color: var(--ok); font-weight: 700; margin: 0 0 4px; }
+.corrige { display: flex; gap: 8px; align-items: end; margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--linha); }
+.corrige .campo { margin: 0; flex: 1; }
+.corrige .btn { margin-bottom: 2px; }
+.pt .n { display: flex; align-items: baseline; gap: 8px; font-size: 22px; }
+.pt .n em { font-style: normal; font-size: 12px; font-weight: 800; color: #fff; background: var(--marinho); border-radius: 6px; padding: 2px 6px; }
+.pt.livre { min-height: 72px; }
+.explica { background: var(--superficie); border: 1px solid var(--linha); border-left: 4px solid var(--laranja); border-radius: 10px; padding: 12px 14px; font-size: 13.5px; margin: 0 0 16px; max-width: 760px; }
+.grade-qr.lagos { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.qr.de-lago .local { font-size: 24px; }
+.qr.de-lago svg { width: 180px; height: 180px; }
+.grade-qr.nums { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+.qr.numero { background: #1a194e; color: #fff; padding: 12px 8px 0; border-color: #1a194e; }
+.qr.numero .sub-lago { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: #f39a4b; }
+.qr.numero .grande { font-size: 64px; font-weight: 800; line-height: 1.05; }
+.qr.numero .rodape-num { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .2em; border-top: 3px solid #e07117; margin: 4px 18px 12px; padding-top: 6px; }
+.qr.numero label { margin: 0 -8px; }
+.kpi.atencao { border-color: var(--laranja); background: var(--laranja-suave); }
+.horas { display: flex; align-items: flex-end; gap: 6px; height: 130px; padding-top: 6px; }
+.hora-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; }
+.hora-col .b { width: 100%; max-width: 28px; min-height: 3px; background: var(--marinho); border-radius: 6px 6px 2px 2px; }
+@media (prefers-color-scheme: dark) { .hora-col .b { background: #6d6cd6; } }
+.hora-col.pico .b { background: var(--laranja); }
+.hora-col small { font-size: 11px; color: var(--suave); }
+
+/* ---------- impressão: placas e cupom ---------- */
 .impressao { display: none; }
 @media print {
   @page { size: A4; margin: 10mm; }
@@ -306,6 +374,29 @@ button { cursor: pointer; }
   .impressao .qr svg { width: 62mm; height: 62mm; }
   .impressao .qr .local { font-size: 28px; }
   .impressao .qr .chamada { font-size: 14px; }
+  body.modo-lago .impressao { grid-template-columns: 1fr; }
+  body.modo-lago .impressao .qr { width: 150mm; margin: 0 auto; break-after: page; }
+  body.modo-lago .impressao .qr svg { width: 110mm; height: 110mm; }
+  body.modo-lago .impressao .qr .local { font-size: 44px; }
+  body.modo-lago .impressao .qr .chamada { font-size: 20px; padding: 0 16mm 8mm; }
+  body.modo-lago .impressao .qr .cab img { height: 26mm; }
+  body.modo-num .impressao { grid-template-columns: 1fr 1fr 1fr; }
+  body.modo-num .impressao .qr.numero .grande { font-size: 120px; }
+  body.modo-cupom .impressao { display: block !important; width: 72mm; font-family: 'Courier New', monospace; color: #000; }
+  @page cupom { margin: 3mm; }
+  .cupom { page: cupom; break-after: page; padding: 0 0 6mm; font-size: 13px; }
+  .cupom .c-cab { font-weight: 700; font-size: 11px; text-align: center; border-bottom: 1px dashed #000; padding-bottom: 2mm; }
+  .cupom .c-ficha { font-size: 30px; font-weight: 800; text-align: center; margin: 2mm 0 0; }
+  .cupom .c-local { font-size: 15px; font-weight: 700; text-align: center; }
+  .cupom .c-meta { font-size: 11px; text-align: center; margin-bottom: 2mm; border-bottom: 1px dashed #000; padding-bottom: 2mm; }
+  .cupom ul { list-style: none; margin: 0; padding: 0; }
+  .cupom li { padding: 1mm 0; font-size: 15px; }
+  .cupom li em { display: block; font-style: normal; font-weight: 700; padding-left: 6mm; }
+  .cupom .c-obs { font-weight: 700; margin-top: 2mm; }
+  .cupom .c-total { display: flex; justify-content: space-between; border-top: 1px dashed #000; margin-top: 2mm; padding-top: 2mm; }
+  .cupom .c-pe { text-align: center; font-size: 11px; margin-top: 2mm; }
 }
+.cupom { display: none; }
+@media print { .cupom { display: block; } }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

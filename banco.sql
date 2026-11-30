@@ -9,12 +9,14 @@ create extension if not exists pgcrypto;
 
 -- ---------- tabelas ----------
 create table if not exists pontos (
-  id text primary key,                 -- L1, L2… (lago) · M1, M2… (mesas)
-  nome text not null,
+  id text primary key,                 -- letra do lago + número do banco: G3 (Laguinho), E3 (Esportivo), T3 (Tilápia)
+  nome text not null,                  -- Banco 3
   area text not null check (area in ('lago', 'restaurante')),
+  lago text,                           -- laguinho · esportivo · tilapia
   ordem int not null default 0,
   ativo boolean not null default true
 );
+alter table pontos add column if not exists lago text;
 
 create table if not exists cardapio (
   id text primary key,
@@ -56,10 +58,15 @@ create table if not exists comandas (
   status text not null default 'aberta' check (status in ('aberta', 'conta', 'paga', 'cancelada')),
   aberta_em timestamptz not null default now(),
   fechada_em timestamptz,
-  forma_pagamento text check (forma_pagamento in ('pix', 'dinheiro', 'debito', 'credito')),
+  forma_pagamento text,                -- 'caixa': pago no sistema do caixa do pesqueiro
   desconto numeric(10,2) not null default 0,
-  total numeric(10,2) not null default 0
+  total numeric(10,2) not null default 0,
+  ficha text not null default ''        -- número da ficha que o caixa entrega na entrada
 );
+alter table comandas add column if not exists ficha text not null default '';
+alter table comandas drop constraint if exists comandas_forma_pagamento_check;
+alter table comandas add constraint comandas_forma_pagamento_check check (forma_pagamento in ('caixa', 'pix', 'dinheiro', 'debito', 'credito'));
+create index if not exists comandas_ficha_idx on comandas (ficha);
 create index if not exists comandas_status_idx on comandas (status);
 create index if not exists comandas_cliente_idx on comandas (cliente_id);
 
@@ -74,9 +81,11 @@ create table if not exists pedidos (
   total numeric(10,2) not null default 0,
   status text not null default 'novo' check (status in ('novo', 'preparo', 'pronto', 'entregue', 'cancelado')),
   origem text not null default 'cliente' check (origem in ('cliente', 'equipe')),
+  lancado boolean not null default false,  -- a equipe já lançou este pedido na ficha do caixa
   criado_em timestamptz not null default now(),
   atualizado_em timestamptz not null default now()
 );
+alter table pedidos add column if not exists lancado boolean not null default false;
 create index if not exists pedidos_criado_idx on pedidos (criado_em);
 create index if not exists pedidos_comanda_idx on pedidos (comanda_id);
 
@@ -180,22 +189,24 @@ begin perform atualizar_total(coalesce(new.comanda_id, old.comanda_id)); return 
 create trigger pedidos_total after insert or update or delete on pedidos for each row execute function pedidos_total_trg();
 
 -- ---------- funções que o celular do cliente pode chamar ----------
-create or replace function cliente_abrir(p_ponto text, p_nome text, p_celular text) returns jsonb
+drop function if exists cliente_abrir(text, text, text);
+create or replace function cliente_abrir(p_ponto text, p_nome text, p_celular text, p_ficha text) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare c comandas; uid uuid := auth.uid();
+declare c comandas; uid uuid := auth.uid(); f text := left(regexp_replace(coalesce(p_ficha, ''), '\D', '', 'g'), 6);
 begin
-  if not exists (select 1 from pontos where id = p_ponto and ativo) then raise exception 'Ponto não encontrado.'; end if;
+  if not exists (select 1 from pontos where id = p_ponto and ativo) then raise exception 'Banco não encontrado.'; end if;
   if length(trim(coalesce(p_nome, ''))) < 2 then raise exception 'Digite seu nome.'; end if;
+  if f = '' then raise exception 'Digite o número da sua ficha.'; end if;
   -- quem tem conta e já está com comanda aberta continua na mesma (muda só o ponto)
   if uid is not null then
     select * into c from comandas where cliente_id = uid and status in ('aberta', 'conta') order by aberta_em desc limit 1;
     if found then
-      update comandas set ponto_id = p_ponto where id = c.id;
+      update comandas set ponto_id = p_ponto, ficha = f where id = c.id;
       return jsonb_build_object('token', c.token, 'numero', c.numero);
     end if;
   end if;
-  insert into comandas (ponto_id, nome, celular, cliente_id)
-  values (p_ponto, left(trim(p_nome), 60), left(trim(coalesce(p_celular, '')), 20),
+  insert into comandas (ponto_id, nome, celular, ficha, cliente_id)
+  values (p_ponto, left(trim(p_nome), 60), left(trim(coalesce(p_celular, '')), 20), f,
           case when uid is not null and exists (select 1 from clientes where id = uid) then uid end)
   returning * into c;
   return jsonb_build_object('token', c.token, 'numero', c.numero);
@@ -226,7 +237,7 @@ end $$;
 create or replace function cliente_comanda(p_token uuid) returns jsonb
 language sql stable security definer set search_path = public as $$
   select case when c.id is null then null else jsonb_build_object(
-    'comanda', jsonb_build_object('numero', c.numero, 'nome', c.nome, 'ponto_id', c.ponto_id, 'status', c.status, 'aberta_em', c.aberta_em, 'total', c.total),
+    'comanda', jsonb_build_object('numero', c.numero, 'ficha', c.ficha, 'nome', c.nome, 'ponto_id', c.ponto_id, 'status', c.status, 'aberta_em', c.aberta_em, 'total', c.total),
     'pedidos', coalesce((select jsonb_agg(jsonb_build_object('numero', p.numero, 'itens', p.itens, 'total', p.total, 'status', p.status, 'origem', p.origem, 'criado_em', p.criado_em) order by p.criado_em desc) from pedidos p where p.comanda_id = c.id), '[]'::jsonb),
     'chamados', coalesce((select jsonb_agg(distinct h.tipo) from chamados h where h.comanda_id = c.id and h.status = 'aberto'), '[]'::jsonb)
   ) end
@@ -256,7 +267,7 @@ end $$;
 
 create or replace function cliente_visitas() returns jsonb
 language sql stable security definer set search_path = public as $$
-  select coalesce(jsonb_agg(jsonb_build_object('numero', numero, 'ponto_id', ponto_id, 'aberta_em', aberta_em, 'status', status, 'total', total) order by aberta_em desc), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('numero', numero, 'ficha', ficha, 'ponto_id', ponto_id, 'aberta_em', aberta_em, 'status', status, 'total', total) order by aberta_em desc), '[]'::jsonb)
   from (select * from comandas where cliente_id = auth.uid() and auth.uid() is not null order by aberta_em desc limit 10) v;
 $$;
 
@@ -280,7 +291,7 @@ language plpgsql security definer set search_path = public as $$
 declare bruto numeric;
 begin
   if not eh_equipe() then raise exception 'Sem permissão.'; end if;
-  if p_forma not in ('pix', 'dinheiro', 'debito', 'credito') then raise exception 'Forma de pagamento inválida.'; end if;
+  if p_forma not in ('caixa', 'pix', 'dinheiro', 'debito', 'credito') then raise exception 'Forma de pagamento inválida.'; end if;
   select coalesce(sum(total), 0) into bruto from pedidos where comanda_id = p_comanda and status <> 'cancelado';
   if p_desconto < 0 or p_desconto > bruto then raise exception 'Desconto inválido.'; end if;
   update comandas set status = 'paga', forma_pagamento = p_forma, desconto = round(p_desconto, 2),
@@ -291,7 +302,7 @@ end $$;
 
 -- ---------- quem pode chamar o quê ----------
 revoke all on function precificar(jsonb, text), atualizar_total(uuid), pedidos_total_trg() from public, anon, authenticated;
-grant execute on function cliente_abrir(text, text, text), cliente_ponto(uuid, text), cliente_pedido(uuid, jsonb, text),
+grant execute on function cliente_abrir(text, text, text, text), cliente_ponto(uuid, text), cliente_pedido(uuid, jsonb, text),
   cliente_comanda(uuid), cliente_chamar(uuid, text, text) to anon, authenticated;
 grant execute on function cliente_perfil(text, text), cliente_visitas(), equipe_lancar(uuid, jsonb, text),
   equipe_fechar(uuid, text, numeric), eh_equipe() to authenticated;
@@ -302,12 +313,14 @@ do $$ begin
 exception when others then null; end $$;
 
 -- ---------- dados iniciais (pontos e cardápio do Pesqueiro LG) ----------
-insert into pontos (id, nome, area, ordem)
-select 'L' || g, 'Ponto ' || g, 'lago', g from generate_series(1, 12) g
-on conflict (id) do nothing;
-insert into pontos (id, nome, area, ordem)
-select 'M' || g, 'Mesa ' || g, 'restaurante', 100 + g from generate_series(1, 10) g
-on conflict (id) do nothing;
+-- 3 lagos com bancos numerados (mesmo desenho do dados.js)
+insert into pontos (id, nome, area, lago, ordem)
+select l.letra || g, 'Banco ' || g, 'lago', l.id, l.k * 100 + g
+from (values ('G', 'laguinho', 1, 10), ('E', 'esportivo', 2, 15), ('T', 'tilapia', 3, 15)) as l(letra, id, k, bancos),
+     lateral generate_series(1, l.bancos) g
+on conflict (id) do update set lago = excluded.lago, area = 'lago';
+-- pontos antigos (L1…, M1…) da primeira versão ficam desligados
+update pontos set ativo = false where id ~ '^[LM][0-9]+$';
 
 insert into cardapio (id, categoria, nome, preco, unidade, dias, opcoes, ordem) values
 ('pao-chapa','cafe','Pão na chapa',5,'un',null,null,0),
