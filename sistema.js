@@ -1,7 +1,11 @@
-/* Sistema Pesqueiro LG · uso interno da equipe */
+/* Sistema Pesqueiro LG · uso interno da equipe
+   O app do cliente serve só para pedidos feitos nos lagos. A ficha (número que o caixa entrega na entrada),
+   a cozinha e o pagamento continuam no sistema do caixa. Aqui a equipe recebe os pedidos do lago,
+   lança cada um na ficha do caixa e marca como lançado. */
 (function () {
   const CFG = window.PLG_CONFIG || {};
   const DD = window.PLG_DADOS;
+  const LAGOS = DD.lagos;
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const $vista = $('#vista');
@@ -9,39 +13,58 @@
   const $gFundo = $('#gavetaFundo');
 
   const est = {
-    dados: null, vista: 'pedidos', filtroArea: 'todos', filtroCmd: 'abertas', comandaAberta: null,
-    novosVistos: null, somLigado: true, qrSel: null, formaPag: 'pix'
+    dados: null, vista: 'pedidos', filtroLago: 'todos', faltaLancar: false, filtroCmd: 'abertas', busca: '',
+    comandaAberta: null, novosVistos: null, somLigado: true, qrSel: null, qrModo: 'lago', qrLago: 'todos'
   };
 
   /* ---------- utilidades ---------- */
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const hora = (iso) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
+  const horaNum = (iso) => Number(new Date(iso).toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'America/Sao_Paulo' }));
   const minutos = (iso) => Math.max(0, Math.floor((Date.now() - new Date(iso)) / 60000));
   const desde = (iso) => { const m = minutos(iso); return m < 1 ? 'agora' : m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); };
   const qtdTxt = (i) => i.unidade === 'kg' ? String(i.qtd).replace('.', ',') + ' kg' : i.qtd + 'x';
   const num = (s) => Number(String(s).replace(/\./g, '').replace(',', '.')) || 0;
-  const numKg = (s) => Number(String(s).replace(',', '.')) || 0;
 
   function aviso(t, erro) {
     const a = $('#aviso'); a.textContent = t; a.className = 'aviso' + (erro ? ' erro' : ''); a.hidden = false;
     clearTimeout(aviso.t); aviso.t = setTimeout(() => { a.hidden = true; }, 3000);
   }
-  function ponto(id) { return (est.dados && est.dados.pontos.find((p) => p.id === id)) || { id: id, nome: id, area: 'lago' }; }
-  function etqPonto(id) {
-    const p = ponto(id);
-    return '<span class="etq ' + (p.area === 'restaurante' ? 'rest' : 'lago') + '">' + esc(p.nome) + (p.area === 'lago' ? ' · Lago' : '') + '</span>';
+
+  /* ---------- lagos, bancos e fichas ---------- */
+  const lagoPorLetra = (id) => LAGOS.find((l) => String(id || '').charAt(0) === l.letra) || null;
+  function ponto(id) {
+    const p = est.dados && est.dados.pontos.find((x) => x.id === id);
+    if (p) return p;
+    const l = lagoPorLetra(id);
+    return { id: id, nome: 'Banco ' + String(id || '').replace(/\D/g, ''), area: 'lago', lago: l ? l.id : null };
   }
+  function lagoDe(pid) { const p = ponto(pid); return LAGOS.find((l) => l.id === p.lago) || lagoPorLetra(pid); }
+  const curto = (l) => l ? l.nome.replace(/^Lago (de )?/, '') : '';
+  const nBanco = (pid) => String(pid || '').replace(/\D/g, '');
+  const local = (pid) => { const l = lagoDe(pid); return (l ? l.nome + ' · ' : '') + ponto(pid).nome; };
+  function etqPonto(id) {
+    const l = lagoDe(id);
+    return '<span class="etq lg ' + (l ? 'lg-' + l.id : '') + '" title="' + esc(local(id)) + '">' + esc(curto(l)) + ' · Banco ' + nBanco(id) + '</span>';
+  }
+  const selo = (c) => '<span class="ficha"><small>Ficha</small>' + esc(c && c.ficha ? c.ficha : '?') + '</span>';
+
   function comanda(id) { return est.dados.comandas.find((c) => c.id === id); }
   const abertas = () => est.dados.comandas.filter((c) => c.status === 'aberta' || c.status === 'conta');
   const hoje = (iso) => Loja.diaSP(iso) === Loja.hojeSP();
-  const totalAberto = (c) => est.dados.pedidos.filter((p) => p.comanda_id === c.id && p.status !== 'cancelado').reduce((s, p) => s + Number(p.total), 0);
+  const pedidosDa = (c) => est.dados.pedidos.filter((p) => p.comanda_id === c.id && p.status !== 'cancelado');
+  const totalAberto = (c) => pedidosDa(c).reduce((s, p) => s + Number(p.total), 0);
+  const faltam = (lista) => lista.filter((p) => p.status !== 'cancelado' && !p.lancado);
+
   const ICONES = {
     garcom: '<svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>',
     conta: '<svg viewBox="0 0 24 24"><path d="M5 2v20l2.5-1.5L10 22l2-1.5 2 1.5 2.5-1.5L19 22V2l-2.5 1.5L14 2l-2 1.5L10 2 7.5 3.5z"/><path d="M9 8h6M9 12h6"/></svg>',
     peixe: '<svg viewBox="0 0 24 24"><path d="M6.5 12c3-5 9-6 13.5 0-4.5 6-10.5 5-13.5 0Z"/><path d="M6.5 12 2 8v8l4.5-4Z"/></svg>'
   };
-  const NOME_CHAMADO = { garcom: 'chamou a equipe', conta: 'quer fechar a conta', peixe: 'pesar e limpar peixe' };
+  const ICO_IMPR = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/></svg>';
+  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  const NOME_CHAMADO = { garcom: 'chamou a equipe', conta: 'vai embora: conferir a ficha no caixa', peixe: 'pesar e limpar peixe' };
 
   /* ---------- som de pedido novo ---------- */
   let audio = null;
@@ -92,12 +115,12 @@
   }
 
   const TITULOS = {
-    pedidos: ['Pedidos', 'O que chega do lago e das mesas, na ordem em que chegou.'],
-    comandas: ['Comandas', 'Tudo o que cada cliente consumiu. O pagamento é feito aqui, no caixa.'],
-    pontos: ['Pontos', 'Mapa do lago e do restaurante: quem está onde e quem está chamando.'],
+    pedidos: ['Pedidos do lago', 'O que chega pelo celular, na ordem em que chegou. Lance na ficha do caixa e marque como lançado.'],
+    comandas: ['Fichas', 'Quem está pedindo pelo app hoje, pelo número da ficha da entrada. O pagamento continua no caixa.'],
+    pontos: ['Lagos', 'Os 3 lagos e seus bancos: quem está onde e quem está chamando.'],
     cardapio: ['Cardápio', 'Preços e o que está disponível hoje. Muda na hora no celular dos clientes.'],
-    qr: ['QR codes', 'Uma placa por ponto. Quem escaneia já entra no ponto certo.'],
-    resumo: ['Resumo do dia', 'Vendas de hoje, formas de pagamento e o que mais saiu.']
+    qr: ['Placas e QR codes', 'Para imprimir: uma placa por lago, os números dos bancos ou uma placa por banco.'],
+    resumo: ['Resumo do dia', 'O que saiu pelo app hoje, por lago e por horário.']
   };
 
   function desenhar() {
@@ -108,7 +131,8 @@
     $('#subtitulo').textContent = TITULOS[est.vista][1];
     const foco = document.activeElement && document.activeElement.closest('#vista') ? document.activeElement.id : null;
     ({ pedidos: vPedidos, comandas: vComandas, pontos: vPontos, cardapio: vCardapio, qr: vQr, resumo: vResumo })[est.vista]();
-    if (foco && document.getElementById(foco)) document.getElementById(foco).focus();
+    const el = foco && document.getElementById(foco);
+    if (el) { el.focus(); if (el.setSelectionRange && el.type === 'search') el.setSelectionRange(el.value.length, el.value.length); }
     if (est.comandaAberta) desenharGaveta();
   }
 
@@ -118,11 +142,15 @@
     if (!chs.length) return '';
     return '<div class="chamados">' + chs.map(function (c) {
       const cm = comanda(c.comanda_id);
-      return '<div class="chamado"><span class="ico">' + (ICONES[c.tipo] || ICONES.garcom) + '</span><div class="txt"><b>' + esc(ponto(c.ponto_id).nome) + ' · ' + esc(cm ? cm.nome : '') + '</b>' +
-        esc(NOME_CHAMADO[c.tipo] || c.tipo) + (c.obs ? ': ' + esc(c.obs) : '') + ' <small>· ' + desde(c.criado_em) + '</small></div>' +
+      return '<div class="chamado' + (c.tipo === 'conta' ? ' vai' : '') + '"><span class="ico">' + (ICONES[c.tipo] || ICONES.garcom) + '</span><div class="txt"><b>Ficha ' + esc(cm && cm.ficha ? cm.ficha : '?') + ' · ' + esc(cm ? cm.nome : '') + '</b>' +
+        esc(local(c.ponto_id)) + ' · ' + esc(NOME_CHAMADO[c.tipo] || c.tipo) + (c.obs ? ': ' + esc(c.obs) : '') + ' <small>· ' + desde(c.criado_em) + '</small></div>' +
+        (cm ? '<button class="btn pequeno sec" data-abrir="' + cm.id + '">Ver ficha</button>' : '') +
         '<button class="btn pequeno ok" data-atender="' + c.id + '">Atendido</button></div>';
     }).join('') + '</div>';
   }
+
+  const botaoLancado = (p) => '<button class="lancado" data-lancar="' + p.id + '" aria-pressed="' + !!p.lancado + '" title="' + (p.lancado ? 'Já está na ficha do caixa. Toque para desmarcar.' : 'Marque depois de lançar no sistema do caixa') + '">' +
+    '<i></i>' + (p.lancado ? 'Lançado no caixa' : 'Lançar no caixa') + '</button>';
 
   function cartaoPedido(p) {
     const c = comanda(p.comanda_id);
@@ -130,35 +158,41 @@
     const prox = { novo: ['preparo', 'Começar preparo', 'marinho'], preparo: ['pronto', 'Pronto para levar', 'ok'], pronto: ['entregue', 'Entregue', ''] }[p.status];
     const novo = est.recemChegados && est.recemChegados.indexOf(p.id) >= 0;
     return '<article class="ped ' + p.status + (novo ? ' chegou' : '') + '">' +
-      '<div class="ped-topo"><span class="num">#' + p.numero + '</span>' + etqPonto(p.ponto_id) +
-      (p.origem === 'equipe' ? '<span class="etq cinza">Garçom</span>' : '') +
+      '<div class="ped-topo">' + selo(c) + '<div class="onde">' + etqPonto(p.ponto_id) + '<span class="quem">' + esc(c ? c.nome : '') + ' · pedido #' + p.numero + '</span></div>' +
       '<span class="tempo' + (m >= 20 && p.status !== 'pronto' ? ' atraso' : '') + '" title="Chegou às ' + hora(p.criado_em) + '">' + desde(p.criado_em) + '</span></div>' +
-      '<div class="quem">' + esc(c ? c.nome : '') + (c ? ' · comanda ' + c.numero : '') + '</div>' +
       (p.obs ? '<div class="obs-geral">' + esc(p.obs) + '</div>' : '') +
       '<ul>' + p.itens.map((i) => '<li><b>' + qtdTxt(i) + '</b> ' + esc(i.nome) + (i.opcao ? ' · ' + esc(i.opcao) : '') + (i.obs ? '<span class="obs">' + esc(i.obs) + '</span>' : '') + '</li>').join('') + '</ul>' +
+      '<div class="ped-caixa">' + botaoLancado(p) + '<span class="valor">' + brl(p.total) + '</span></div>' +
       '<div class="acoes">' + (prox ? '<button class="btn pequeno ' + prox[2] + '" data-status="' + prox[0] + '" data-id="' + p.id + '">' + prox[1] + '</button>' : '') +
+      '<button class="lixo" title="Imprimir pedido" aria-label="Imprimir pedido" data-imprimir="' + p.id + '">' + ICO_IMPR + '</button>' +
       '<button class="lixo" title="Cancelar pedido" aria-label="Cancelar pedido" data-cancelar="' + p.id + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button></div></article>';
   }
 
   function vPedidos() {
     const d = est.dados;
-    const filtro = (p) => est.filtroArea === 'todos' || ponto(p.ponto_id).area === est.filtroArea;
-    const doDia = d.pedidos.filter((p) => hoje(p.criado_em) && filtro(p));
+    const doLago = (p) => est.filtroLago === 'todos' || (lagoDe(p.ponto_id) || {}).id === est.filtroLago;
+    const doDiaTodos = d.pedidos.filter((p) => hoje(p.criado_em));
+    const doDia = doDiaTodos.filter((p) => doLago(p) && (!est.faltaLancar || (!p.lancado && p.status !== 'cancelado')));
+    const nFalta = faltam(doDiaTodos).length;
     const col = (st, nome, cor) => {
       const ps = doDia.filter((p) => p.status === st).sort((a, b) => a.criado_em.localeCompare(b.criado_em));
       return '<section class="coluna"><header><i style="background:' + cor + '"></i>' + nome + '<span class="n">' + ps.length + '</span></header>' +
         (ps.map(cartaoPedido).join('') || '<p class="vazio">Nada por aqui.</p>') + '</section>';
     };
     const entregues = doDia.filter((p) => p.status === 'entregue' || p.status === 'cancelado').sort((a, b) => b.criado_em.localeCompare(a.criado_em));
+    const contLago = (id) => doDiaTodos.filter((p) => (p.status === 'novo' || p.status === 'preparo' || p.status === 'pronto') && (id === 'todos' || (lagoDe(p.ponto_id) || {}).id === id)).length;
     $vista.innerHTML = blocoChamados() +
-      '<div class="filtros">' + [['todos', 'Todos'], ['lago', 'Lago'], ['restaurante', 'Restaurante']].map((f) => '<button class="filtro" data-area="' + f[0] + '" aria-pressed="' + (est.filtroArea === f[0]) + '">' + f[1] + '</button>').join('') + '</div>' +
+      (nFalta ? '<div class="faixa-caixa"><b>' + nFalta + ' pedido' + (nFalta === 1 ? '' : 's') + ' do app ainda não ' + (nFalta === 1 ? 'foi lançado' : 'foram lançados') + ' na ficha do caixa.</b> Lance no sistema do caixa e marque aqui, assim nada sai sem pagar.' +
+        '<button class="btn pequeno sec" id="verFalta">' + (est.faltaLancar ? 'Mostrar todos' : 'Ver só esses') + '</button></div>' : '') +
+      '<div class="filtros">' + [['todos', 'Todos os lagos']].concat(LAGOS.map((l) => [l.id, l.nome])).map((f) => { const n = contLago(f[0]); return '<button class="filtro" data-lagof="' + f[0] + '" aria-pressed="' + (est.filtroLago === f[0]) + '">' + esc(f[1]) + (n ? ' <span class="n">' + n + '</span>' : '') + '</button>'; }).join('') + '</div>' +
       '<div class="kanban">' + col('novo', 'Novos', 'var(--laranja)') + col('preparo', 'Em preparo', '#5856c9') + col('pronto', 'Prontos para levar', 'var(--ok)') + '</div>' +
-      '<details class="entregues painel" style="padding:4px 16px"><summary>Entregues e cancelados hoje (' + entregues.length + ')</summary>' +
-      (entregues.length ? '<table class="tabela"><thead><tr><th>#</th><th>Local</th><th class="esconde">Cliente</th><th class="esconde">Itens</th><th>Hora</th><th class="direita">Valor</th></tr></thead><tbody>' +
-        entregues.map((p) => { const c = comanda(p.comanda_id); return '<tr' + (p.status === 'cancelado' ? ' style="opacity:.5;text-decoration:line-through"' : '') + '><td>' + p.numero + '</td><td>' + etqPonto(p.ponto_id) + '</td><td class="esconde">' + esc(c ? c.nome : '') + '</td><td class="esconde">' + p.itens.map((i) => qtdTxt(i) + ' ' + esc(i.nome)).join(', ') + '</td><td>' + hora(p.criado_em) + '</td><td class="direita">' + brl(p.total) + '</td></tr>'; }).join('') + '</tbody></table>' : '<p class="vazio">Nenhum ainda.</p>') +
+      '<details class="entregues painel" style="padding:4px 16px"' + (est.faltaLancar ? ' open' : '') + '><summary>Entregues e cancelados hoje (' + entregues.length + ')</summary>' +
+      (entregues.length ? '<table class="tabela"><thead><tr><th>Ficha</th><th>Local</th><th class="esconde">Itens</th><th>Hora</th><th class="direita">Valor</th><th class="direita">Caixa</th></tr></thead><tbody>' +
+        entregues.map((p) => { const c = comanda(p.comanda_id); const canc = p.status === 'cancelado'; return '<tr' + (canc ? ' class="riscado"' : '') + '><td><b>' + esc(c && c.ficha ? c.ficha : '?') + '</b> <span class="sub">' + esc(c ? c.nome.split(' ')[0] : '') + '</span></td><td>' + etqPonto(p.ponto_id) + '</td><td class="esconde">' + p.itens.map((i) => qtdTxt(i) + ' ' + esc(i.nome)).join(', ') + '</td><td>' + hora(p.criado_em) + '</td><td class="direita">' + brl(p.total) + '</td><td class="direita">' + (canc ? '<span class="sub">cancelado</span>' : botaoLancado(p)) + '</td></tr>'; }).join('') + '</tbody></table>' : '<p class="vazio">Nenhum ainda.</p>') +
       '</details>';
 
-    $$('[data-area]').forEach((b) => b.addEventListener('click', () => { est.filtroArea = b.dataset.area; desenhar(); }));
+    $$('[data-lagof]').forEach((b) => b.addEventListener('click', () => { est.filtroLago = b.dataset.lagof; desenhar(); }));
+    const vf = $('#verFalta'); if (vf) vf.addEventListener('click', () => { est.faltaLancar = !est.faltaLancar; desenhar(); });
     ligarAcoesPedidos($vista);
   }
 
@@ -168,59 +202,68 @@
       try { await Loja.statusPedido(b.dataset.id, b.dataset.status); await carregar(); } catch (e) { aviso('Não deu para atualizar o pedido.', true); b.disabled = false; }
     }));
     $$('[data-cancelar]', raiz).forEach((b) => b.addEventListener('click', async () => {
-      if (!confirm('Cancelar este pedido? O valor sai da comanda.')) return;
+      if (!confirm('Cancelar este pedido? Se já foi lançado na ficha do caixa, tire de lá também.')) return;
       try { await Loja.statusPedido(b.dataset.cancelar, 'cancelado'); await carregar(); aviso('Pedido cancelado.'); } catch (e) { aviso('Não deu para cancelar.', true); }
     }));
+    $$('[data-lancar]', raiz).forEach((b) => b.addEventListener('click', async () => {
+      const valor = b.getAttribute('aria-pressed') !== 'true';
+      b.disabled = true;
+      try { await Loja.marcarLancado(b.dataset.lancar, valor); await carregar(); aviso(valor ? 'Marcado como lançado no caixa.' : 'Desmarcado.'); } catch (e) { aviso('Não deu para marcar.', true); b.disabled = false; }
+    }));
+    $$('[data-imprimir]', raiz).forEach((b) => b.addEventListener('click', () => imprimirPedidos([b.dataset.imprimir])));
     $$('[data-atender]', raiz).forEach((b) => b.addEventListener('click', async () => {
       try { await Loja.atenderChamado(b.dataset.atender); await carregar(); } catch (e) { aviso('Não deu para marcar.', true); }
     }));
     $$('[data-abrir]', raiz).forEach((b) => b.addEventListener('click', () => abrirComanda(b.dataset.abrir)));
   }
 
-  /* ================= COMANDAS ================= */
+  /* Comanda impressa para a cozinha ou para o caixa (impressora de cupom de 80 mm) */
+  function imprimirPedidos(ids) {
+    const ps = ids.map((id) => est.dados.pedidos.find((p) => p.id === id)).filter(Boolean);
+    if (!ps.length) return;
+    $('#impressao').innerHTML = ps.map(function (p) {
+      const c = comanda(p.comanda_id);
+      return '<div class="cupom"><div class="c-cab">PESQUEIRO LG · PEDIDO DO LAGO</div>' +
+        '<div class="c-ficha">FICHA ' + esc(c && c.ficha ? c.ficha : '?') + '</div>' +
+        '<div class="c-local">' + esc(local(p.ponto_id)) + '</div>' +
+        '<div class="c-meta">' + esc(c ? c.nome : '') + ' · pedido #' + p.numero + ' · ' + hora(p.criado_em) + '</div>' +
+        '<ul>' + p.itens.map((i) => '<li><b>' + qtdTxt(i) + '</b> ' + esc(i.nome) + (i.opcao ? ' (' + esc(i.opcao) + ')' : '') + (i.obs ? '<em>' + esc(i.obs) + '</em>' : '') + '</li>').join('') + '</ul>' +
+        (p.obs ? '<div class="c-obs">OBS: ' + esc(p.obs) + '</div>' : '') +
+        '<div class="c-total"><span>Total</span><b>' + brl(p.total) + '</b></div><div class="c-pe">Pagamento no caixa</div></div>';
+    }).join('');
+    document.body.classList.add('modo-cupom');
+    window.print();
+    setTimeout(() => document.body.classList.remove('modo-cupom'), 500);
+  }
+
+  /* ================= FICHAS ================= */
   function vComandas() {
     const d = est.dados;
-    const lista = est.filtroCmd === 'abertas'
-      ? abertas().sort((a, b) => (b.status === 'conta') - (a.status === 'conta') || a.aberta_em.localeCompare(b.aberta_em))
+    const busca = est.busca.replace(/\D/g, '');
+    let lista = est.filtroCmd === 'abertas'
+      ? abertas().sort((a, b) => (b.status === 'conta') - (a.status === 'conta') || Number(a.ficha) - Number(b.ficha))
       : d.comandas.filter((c) => c.status === 'paga' && c.fechada_em && hoje(c.fechada_em)).sort((a, b) => b.fechada_em.localeCompare(a.fechada_em));
+    if (busca) lista = lista.filter((c) => String(c.ficha || '').indexOf(busca) === 0);
+    const encerradas = d.comandas.filter((c) => c.status === 'paga' && c.fechada_em && hoje(c.fechada_em)).length;
     $vista.innerHTML = '<div class="filtros">' +
-      [['abertas', 'Abertas (' + abertas().length + ')'], ['pagas', 'Pagas hoje']].map((f) => '<button class="filtro" data-fcmd="' + f[0] + '" aria-pressed="' + (est.filtroCmd === f[0]) + '">' + f[1] + '</button>').join('') +
-      '<span class="espaco"></span><button class="btn pequeno marinho" id="novaCmd">+ Nova comanda</button></div>' +
+      [['abertas', 'Abertas (' + abertas().length + ')'], ['pagas', 'Encerradas hoje (' + encerradas + ')']].map((f) => '<button class="filtro" data-fcmd="' + f[0] + '" aria-pressed="' + (est.filtroCmd === f[0]) + '">' + f[1] + '</button>').join('') +
+      '<span class="espaco"></span><label class="busca"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="buscaFicha" type="search" inputmode="numeric" placeholder="Nº da ficha" aria-label="Buscar pelo número da ficha" value="' + esc(est.busca) + '"></label></div>' +
       (lista.length ? '<div class="grade-comandas">' + lista.map(function (c) {
+        const peds = pedidosDa(c);
         const tot = c.status === 'paga' ? c.total : totalAberto(c);
-        const nPed = d.pedidos.filter((p) => p.comanda_id === c.id && p.status !== 'cancelado').length;
+        const nf = faltam(peds).length;
         return '<button class="cmd' + (c.status === 'conta' ? ' conta' : '') + '" data-abrir="' + c.id + '">' +
-          '<div class="l1"><span class="nome">' + esc(c.nome) + '</span>' + etqPonto(c.ponto_id) + '</div>' +
-          '<div class="valor">' + brl(tot) + '</div>' +
-          '<div class="l1"><span class="meta">Comanda ' + c.numero + ' · ' + nPed + ' pedido' + (nPed === 1 ? '' : 's') + ' · ' + (c.status === 'paga' ? 'paga às ' + hora(c.fechada_em) : 'aberta há ' + desde(c.aberta_em)) + '</span>' +
-          (c.status === 'conta' ? '<span class="etq alerta">Pediu a conta</span>' : c.status === 'paga' ? '<span class="etq ok">' + esc(FORMAS[c.forma_pagamento] || c.forma_pagamento || '') + '</span>' : '') + '</div></button>';
-      }).join('') + '</div>' : '<div class="painel vazio">' + (est.filtroCmd === 'abertas' ? 'Nenhuma comanda aberta agora.' : 'Nenhuma comanda paga hoje ainda.') + '</div>');
+          '<div class="l1">' + selo(c) + '<div class="cmd-quem"><span class="nome">' + esc(c.nome) + '</span>' + etqPonto(c.ponto_id) + '</div></div>' +
+          '<div class="l1"><span class="meta">Pelo app</span><span class="valor">' + brl(tot) + '</span></div>' +
+          '<div class="l1"><span class="meta">' + peds.length + ' pedido' + (peds.length === 1 ? '' : 's') + ' · ' + (c.status === 'paga' ? 'encerrada às ' + hora(c.fechada_em) : 'desde ' + hora(c.aberta_em)) + '</span>' +
+          (c.status === 'conta' ? '<span class="etq alerta">Vai embora</span>' : nf ? '<span class="etq lg-aviso">Falta lançar ' + nf + '</span>' : peds.length ? '<span class="etq ok">Tudo lançado</span>' : '') + '</div></button>';
+      }).join('') + '</div>' : '<div class="painel vazio">' + (busca ? 'Nenhuma ficha ' + esc(busca) + (est.filtroCmd === 'abertas' ? ' aberta.' : ' encerrada hoje.') : est.filtroCmd === 'abertas' ? 'Ninguém pedindo pelo app agora.' : 'Nenhuma ficha encerrada hoje ainda.') + '</div>');
     $$('[data-fcmd]').forEach((b) => b.addEventListener('click', () => { est.filtroCmd = b.dataset.fcmd; desenhar(); }));
-    $('#novaCmd').addEventListener('click', novaComandaForm);
+    $('#buscaFicha').addEventListener('input', (e) => { est.busca = e.target.value.replace(/\D/g, '').slice(0, 6); desenhar(); });
     ligarAcoesPedidos($vista);
   }
 
-  const FORMAS = { pix: 'Pix', dinheiro: 'Dinheiro', debito: 'Débito', credito: 'Crédito' };
-
-  function novaComandaForm(pontoInicial) {
-    const livres = est.dados.pontos.filter((p) => p.ativo);
-    est.comandaAberta = null;
-    $gaveta.innerHTML = '<div class="gaveta-topo"><div><h2>Nova comanda</h2><p>Para quem pede com o garçom ou no balcão.</p></div><button class="fechar" aria-label="Fechar" data-fechar>×</button></div>' +
-      '<form class="gaveta-corpo" id="fNova"><div class="bloco">' +
-      '<label class="campo"><span>Nome do cliente</span><input name="nome" required maxlength="60" placeholder="Ex.: Mesa do Roberto"></label>' +
-      '<label class="campo"><span>Local</span><select name="ponto">' +
-      ['restaurante', 'lago'].map((a) => '<optgroup label="' + (a === 'lago' ? 'Lago' : 'Restaurante') + '">' + livres.filter((p) => p.area === a).map((p) => '<option value="' + p.id + '"' + (p.id === pontoInicial ? ' selected' : '') + '>' + esc(p.nome) + '</option>').join('') + '</optgroup>').join('') +
-      '</select></label><button class="btn largo">Abrir comanda</button></div></form>';
-    mostrarGaveta();
-    $('#fNova').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      try { const id = await Loja.novaComanda(e.target.ponto.value, e.target.nome.value); await carregar(); abrirComanda(id); aviso('Comanda aberta.'); }
-      catch (err) { aviso('Não deu para abrir a comanda.', true); }
-    });
-    $('#fNova input').focus();
-  }
-
-  function abrirComanda(id) { est.comandaAberta = id; est.formaPag = 'pix'; desenharGaveta(); mostrarGaveta(); }
+  function abrirComanda(id) { est.comandaAberta = id; desenharGaveta(); mostrarGaveta(); }
   function mostrarGaveta() { $gaveta.hidden = false; $gFundo.hidden = false; $$('[data-fechar]', $gaveta).forEach((b) => b.addEventListener('click', fecharGaveta)); }
   function fecharGaveta() { $gaveta.hidden = true; $gFundo.hidden = true; est.comandaAberta = null; }
   $gFundo.addEventListener('click', fecharGaveta);
@@ -232,110 +275,78 @@
     if (!$gaveta.hidden && $gaveta.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
     const d = est.dados;
     const peds = d.pedidos.filter((p) => p.comanda_id === c.id).sort((a, b) => a.criado_em.localeCompare(b.criado_em));
+    const validos = peds.filter((p) => p.status !== 'cancelado');
     const tot = c.status === 'paga' ? Number(c.total) : totalAberto(c);
     const chs = d.chamados.filter((x) => x.comanda_id === c.id && x.status === 'aberto');
-    const pago = c.status === 'paga';
-    const itensDisp = d.cardapio.filter((i) => i.disponivel);
+    const encerrada = c.status === 'paga';
+    const nf = faltam(validos);
+    const ST = { novo: 'Novo', preparo: 'Em preparo', pronto: 'A caminho', entregue: 'Entregue', cancelado: 'Cancelado' };
 
-    let html = '<div class="gaveta-topo"><div><h2>' + esc(c.nome) + '</h2><p>Comanda ' + c.numero + ' · ' + esc(ponto(c.ponto_id).nome) + (ponto(c.ponto_id).area === 'lago' ? ' · Lago' : '') + (c.celular ? ' · ' + esc(c.celular) : '') + ' · aberta às ' + hora(c.aberta_em) + '</p></div><button class="fechar" aria-label="Fechar" data-fechar>×</button></div><div class="gaveta-corpo">';
-    if (chs.length) html += '<div class="chamados" style="margin:0">' + chs.map((x) => '<div class="chamado"><span class="ico">' + (ICONES[x.tipo] || ICONES.garcom) + '</span><div class="txt"><b>' + esc(NOME_CHAMADO[x.tipo] || x.tipo) + '</b>' + esc(x.obs || '') + ' <small>· ' + desde(x.criado_em) + '</small></div><button class="btn pequeno ok" data-atender="' + x.id + '">Atendido</button></div>').join('') + '</div>';
+    let html = '<div class="gaveta-topo">' + selo(c) + '<div><h2>' + esc(c.nome) + '</h2><p>' + esc(local(c.ponto_id)) + (c.celular ? ' · ' + esc(c.celular) : '') + ' · desde ' + hora(c.aberta_em) + '</p></div><button class="fechar" aria-label="Fechar" data-fechar>×</button></div><div class="gaveta-corpo">';
+    if (chs.length) html += '<div class="chamados" style="margin:0">' + chs.map((x) => '<div class="chamado' + (x.tipo === 'conta' ? ' vai' : '') + '"><span class="ico">' + (ICONES[x.tipo] || ICONES.garcom) + '</span><div class="txt"><b>' + esc(cap(NOME_CHAMADO[x.tipo] || x.tipo)) + '</b>' + esc(x.obs || '') + ' <small>· ' + desde(x.criado_em) + '</small></div><button class="btn pequeno ok" data-atender="' + x.id + '">Atendido</button></div>').join('') + '</div>';
 
-    html += '<div class="bloco"><h3>Consumo</h3><ul class="linhas-cmd">' +
-      (peds.length ? peds.map((p) => p.itens.map((i) => '<li class="' + (p.status === 'cancelado' ? 'cancel' : '') + '"><span>' + qtdTxt(i) + ' ' + esc(i.nome) + (i.opcao ? ' · ' + esc(i.opcao) : '') + '<small>Pedido #' + p.numero + ' · ' + hora(p.criado_em) + (p.origem === 'equipe' ? ' · lançado pela equipe' : ' · pelo celular') + (i.obs ? ' · ' + esc(i.obs) : '') + '</small></span><span>' + brl(i.preco * i.qtd) + '</span></li>').join('')).join('') : '<li><span class="sub">Nada consumido ainda.</span></li>') +
-      '</ul>' + (pago && c.desconto ? '<div class="total-cmd" style="font-size:13px"><span>Desconto</span><span>− ' + brl(c.desconto) + '</span></div>' : '') +
-      '<div class="total-cmd"><span>' + (pago ? 'Pago (' + esc(FORMAS[c.forma_pagamento] || '') + ')' : 'Total') + '</span><b>' + brl(tot) + '</b></div></div>';
+    html += '<div class="bloco"><h3>Pedidos pelo app</h3>' +
+      (peds.length ? peds.map((p) => '<div class="ped-gav' + (p.status === 'cancelado' ? ' riscado' : '') + '"><div class="pg-topo"><b>Pedido #' + p.numero + '</b><span class="sub">' + hora(p.criado_em) + ' · ' + ST[p.status] + '</span>' +
+        '<button class="lixo" title="Imprimir pedido" aria-label="Imprimir pedido" data-imprimir="' + p.id + '">' + ICO_IMPR + '</button></div>' +
+        '<ul class="linhas-cmd">' + p.itens.map((i) => '<li><span>' + qtdTxt(i) + ' ' + esc(i.nome) + (i.opcao ? ' · ' + esc(i.opcao) : '') + (i.obs ? '<small>' + esc(i.obs) + '</small>' : '') + '</span><span>' + brl(i.preco * i.qtd) + '</span></li>').join('') + '</ul>' +
+        (p.status === 'cancelado' ? '' : '<div class="ped-caixa">' + botaoLancado(p) + '<span class="valor">' + brl(p.total) + '</span></div>') + '</div>').join('') : '<p class="sub">Nenhum pedido ainda.</p>') +
+      '<div class="total-cmd"><span>Total pelo app</span><b>' + brl(tot) + '</b></div></div>';
 
-    if (!pago) {
-      html += '<form class="bloco" id="fLancar"><h3>Lançar item</h3><div class="lancar">' +
-        '<label class="campo"><span>Item</span><select name="item" id="selItem">' +
-        DD.categorias.map((cat) => { const its = itensDisp.filter((i) => i.categoria === cat.id); return its.length ? '<optgroup label="' + esc(cat.nome) + '">' + its.map((i) => '<option value="' + i.id + '">' + esc(i.nome) + ' · ' + brl(i.preco) + (i.unidade === 'kg' ? '/kg' : '') + '</option>').join('') + '</optgroup>' : ''; }).join('') +
-        '</select></label><label class="campo"><span id="rotQtd">Qtd.</span><input name="qtd" id="qtdItem" inputmode="decimal" value="1"></label>' +
-        '<button class="btn marinho">Lançar</button></div><div id="opItem"></div>' +
-        '<p class="sub" id="dicaPeso" hidden>Digite o peso da balança em kg (ex.: 1,250). O valor entra na comanda.</p></form>';
-
-      html += '<form class="bloco" id="fFechar"><h3>Receber e fechar</h3><div class="formas">' +
-        Object.keys(FORMAS).map((f) => '<button type="button" data-forma="' + f + '" aria-pressed="' + (est.formaPag === f) + '">' + FORMAS[f] + '</button>').join('') + '</div>' +
-        '<div class="duas"><label class="campo"><span>Desconto (R$)</span><input name="desconto" inputmode="decimal" placeholder="0,00"></label>' +
-        '<label class="campo" id="campoRecebido"' + (est.formaPag === 'dinheiro' ? '' : ' hidden') + '><span>Valor recebido</span><input name="recebido" inputmode="decimal" placeholder="0,00"></label></div>' +
-        '<p class="troco" id="troco" hidden></p>' +
-        '<button class="btn ok largo" id="btnFechar" ' + (tot > 0 ? '' : 'disabled') + '>Receber ' + brl(tot) + ' e fechar</button></form>';
+    if (!encerrada) {
+      html += '<div class="bloco"><h3>No caixa</h3>' +
+        '<p class="sub" style="margin:0 0 12px">O pagamento é feito no sistema do caixa, na ficha ' + esc(c.ficha || '') + '. Aqui é só para conferir se tudo o que veio pelo app entrou na ficha.</p>' +
+        (nf.length ? '<p class="alerta-txt">Falta lançar ' + nf.length + ' pedido' + (nf.length === 1 ? '' : 's') + ' (' + brl(nf.reduce((s, p) => s + Number(p.total), 0)) + ').</p><button class="btn sec largo" id="lancarTudo">Já lancei tudo no caixa</button>' : validos.length ? '<p class="ok-txt">Tudo o que veio pelo app já está na ficha.</p>' : '') +
+        '<button class="btn ok largo" id="encerrar" style="margin-top:10px">Encerrar ficha (já pagou no caixa)</button>' +
+        '<form class="corrige" id="fCorrige"><label class="campo"><span>Cliente digitou a ficha errada?</span><input name="ficha" inputmode="numeric" maxlength="6" value="' + esc(c.ficha || '') + '"></label><button class="btn sec pequeno">Corrigir</button></form></div>';
+    } else {
+      html += '<div class="bloco"><p class="ok-txt" style="margin:0">Ficha encerrada às ' + hora(c.fechada_em) + '. O cliente já viu no celular que pode ir embora.</p></div>';
     }
     html += '</div>';
     $gaveta.innerHTML = html;
     $$('[data-fechar]', $gaveta).forEach((b) => b.addEventListener('click', fecharGaveta));
     ligarAcoesPedidos($gaveta);
-    if (pago) return;
+    if (encerrada) return;
 
-    // lançar item
-    const sel = $('#selItem'); const q = $('#qtdItem');
-    const ajustar = () => {
-      const it = d.cardapio.find((x) => x.id === sel.value);
-      const kg = it && it.unidade === 'kg';
-      $('#rotQtd').textContent = kg ? 'Peso (kg)' : 'Qtd.'; $('#dicaPeso').hidden = !kg;
-      if (kg && q.value === '1') q.value = ''; if (!kg && !q.value) q.value = '1';
-      $('#opItem').innerHTML = it && it.opcoes ? '<label class="campo" style="margin-top:10px"><span>Opção</span><select name="opcao">' + it.opcoes.map((o) => '<option>' + esc(o) + '</option>').join('') + '</select></label>' : '';
-    };
-    sel.addEventListener('change', ajustar); ajustar();
-    $('#fLancar').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const it = d.cardapio.find((x) => x.id === sel.value);
-      const qtd = it.unidade === 'kg' ? numKg(q.value) : parseInt(q.value, 10);
-      if (!(qtd > 0)) { aviso(it.unidade === 'kg' ? 'Digite o peso em kg.' : 'Quantidade inválida.', true); q.focus(); return; }
-      try {
-        await Loja.lancar(c.id, [{ id: it.id, qtd: qtd, opcao: e.target.opcao ? e.target.opcao.value : null }], '');
-        document.activeElement.blur(); await carregar(); aviso(it.nome + ' lançado na comanda.');
-      } catch (err) { aviso(err.message || 'Não deu para lançar.', true); }
+    const lt = $('#lancarTudo');
+    if (lt) lt.addEventListener('click', async () => {
+      lt.disabled = true;
+      try { for (const p of nf) await Loja.marcarLancado(p.id, true); await carregar(); aviso('Tudo marcado como lançado.'); } catch (e) { aviso('Não deu para marcar.', true); lt.disabled = false; }
     });
-
-    // fechar conta
-    const f = $('#fFechar');
-    const recalc = () => {
-      const desc = num(f.desconto.value); const final = Math.max(0, tot - desc);
-      $('#btnFechar').textContent = 'Receber ' + brl(final) + ' e fechar';
-      const t = $('#troco');
-      if (est.formaPag === 'dinheiro' && f.recebido.value) { const tr = num(f.recebido.value) - final; t.hidden = false; t.textContent = tr >= 0 ? 'Troco: ' + brl(tr) : 'Faltam ' + brl(-tr); t.style.color = tr >= 0 ? '' : 'var(--perigo)'; }
-      else t.hidden = true;
-    };
-    f.desconto.addEventListener('input', recalc); f.recebido.addEventListener('input', recalc);
-    $$('[data-forma]', f).forEach((b) => b.addEventListener('click', () => {
-      est.formaPag = b.dataset.forma;
-      $$('[data-forma]', f).forEach((x) => x.setAttribute('aria-pressed', x === b));
-      $('#campoRecebido').hidden = est.formaPag !== 'dinheiro'; recalc();
-    }));
-    f.addEventListener('submit', async (e) => {
+    $('#encerrar').addEventListener('click', async () => {
+      const naCozinha = validos.filter((p) => p.status === 'novo' || p.status === 'preparo').length;
+      if (nf.length && !confirm('Ainda tem ' + nf.length + ' pedido(s) do app que não foram lançados no caixa. Encerrar mesmo assim?')) return;
+      if (naCozinha && !confirm('Tem ' + naCozinha + ' pedido(s) ainda na cozinha. Encerrar mesmo assim?')) return;
+      try { await Loja.fecharComanda(c.id, 'caixa', 0); await carregar(); aviso('Ficha ' + (c.ficha || '') + ' encerrada.'); } catch (err) { aviso(err.message || 'Não deu para encerrar.', true); }
+    });
+    $('#fCorrige').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const desc = num(f.desconto.value);
-      if (desc < 0 || desc > tot) { aviso('Desconto maior que o total.', true); return; }
-      const abertosNaCozinha = peds.filter((p) => p.status === 'novo' || p.status === 'preparo').length;
-      if (abertosNaCozinha && !confirm('Ainda tem ' + abertosNaCozinha + ' pedido(s) na cozinha. Fechar mesmo assim?')) return;
-      try {
-        await Loja.fecharComanda(c.id, est.formaPag, desc);
-        document.activeElement.blur(); await carregar(); aviso('Comanda ' + c.numero + ' paga e fechada.');
-      } catch (err) { aviso(err.message || 'Não deu para fechar.', true); }
+      const v = e.target.ficha.value.replace(/\D/g, '');
+      if (!v) { aviso('Digite o número da ficha.', true); return; }
+      try { await Loja.corrigirFicha(c.id, v); document.activeElement.blur(); await carregar(); aviso('Ficha corrigida para ' + v + '.'); } catch (err) { aviso(err.message || 'Não deu para corrigir.', true); }
     });
   }
 
-  /* ================= PONTOS ================= */
+  /* ================= LAGOS ================= */
   function vPontos() {
     const d = est.dados;
     const tile = function (p) {
       const cs = abertas().filter((c) => c.ponto_id === p.id);
       const chs = d.chamados.filter((x) => x.ponto_id === p.id && x.status === 'aberto');
-      if (!cs.length) return '<button class="pt livre" data-novo="' + p.id + '"><span class="n">' + esc(p.nome) + '</span><span class="s">Livre · abrir comanda</span></button>';
+      if (!cs.length) return '<div class="pt livre"><span class="n">' + nBanco(p.id) + '</span><span class="s">Livre</span></div>';
       const c = cs[0]; const tot = cs.reduce((s, x) => s + totalAberto(x), 0);
-      const st = chs.length ? chs.map((x) => NOME_CHAMADO[x.tipo]).join(', ') : c.status === 'conta' ? 'quer fechar a conta' : 'há ' + desde(c.aberta_em);
-      return '<button class="pt ' + (chs.length || c.status === 'conta' ? 'chamando' : 'ocupado') + '" data-abrir="' + c.id + '"><span class="n">' + esc(p.nome) + '</span><span class="s"><b>' + esc(c.nome) + (cs.length > 1 ? ' +' + (cs.length - 1) : '') + '</b> · ' + esc(st) + '</span><span class="v">' + brl(tot) + '</span></button>';
+      const st = chs.length ? chs.map((x) => NOME_CHAMADO[x.tipo]).join(', ') : c.status === 'conta' ? 'vai embora' : 'desde ' + hora(c.aberta_em);
+      return '<button class="pt ' + (chs.length || c.status === 'conta' ? 'chamando' : 'ocupado') + '" data-abrir="' + c.id + '"><span class="n">' + nBanco(p.id) + '<em>Ficha ' + esc(c.ficha || '?') + (cs.length > 1 ? ' +' + (cs.length - 1) : '') + '</em></span><span class="s"><b>' + esc(c.nome.split(' ')[0]) + '</b> · ' + esc(st) + '</span><span class="v">' + brl(tot) + '</span></button>';
     };
-    const ocupados = (a) => d.pontos.filter((p) => p.area === a && p.ativo && abertas().some((c) => c.ponto_id === p.id)).length;
-    const tot = (a) => d.pontos.filter((p) => p.area === a && p.ativo).length;
-    $vista.innerHTML = blocoChamados() +
-      '<div class="legenda"><span><i style="border-style:dashed"></i>Livre</span><span><i style="border-color:var(--marinho)"></i>Ocupado</span><span><i style="background:var(--laranja-suave);border-color:var(--laranja)"></i>Chamando ou pediu a conta</span></div>' +
-      '<p class="rot-area">Lago <span class="etq lago">' + ocupados('lago') + ' de ' + tot('lago') + ' ocupados</span></p>' +
-      '<div class="grade-pontos">' + d.pontos.filter((p) => p.area === 'lago' && p.ativo).map(tile).join('') + '</div>' +
-      '<p class="rot-area">Restaurante <span class="etq rest">' + ocupados('restaurante') + ' de ' + tot('restaurante') + ' ocupadas</span></p>' +
-      '<div class="grade-pontos">' + d.pontos.filter((p) => p.area === 'restaurante' && p.ativo).map(tile).join('') + '</div>';
+    let html = blocoChamados() +
+      '<div class="legenda"><span><i style="border-style:dashed"></i>Livre</span><span><i style="border-color:var(--marinho)"></i>Pedindo pelo app</span><span><i style="background:var(--laranja-suave);border-color:var(--laranja)"></i>Chamando ou indo embora</span></div>';
+    LAGOS.forEach(function (l) {
+      const bs = d.pontos.filter((p) => p.lago === l.id && p.ativo).sort((a, b) => a.ordem - b.ordem);
+      const oc = bs.filter((p) => abertas().some((c) => c.ponto_id === p.id)).length;
+      html += '<p class="rot-area">' + esc(l.nome) + ' <span class="etq lg lg-' + l.id + '">' + oc + ' de ' + bs.length + ' bancos pedindo</span></p>' +
+        '<div class="grade-pontos">' + bs.map(tile).join('') + '</div>';
+    });
+    $vista.innerHTML = html;
     ligarAcoesPedidos($vista);
-    $$('[data-novo]').forEach((b) => b.addEventListener('click', () => novaComandaForm(b.dataset.novo)));
   }
 
   /* ================= CARDÁPIO ================= */
@@ -385,78 +396,96 @@
     });
   }
 
-  /* ================= QR CODES ================= */
-  function urlPonto(id) { return (CFG.clienteUrl || location.origin).replace(/\/$/, '') + '/?p=' + encodeURIComponent(id); }
+  /* ================= PLACAS E QR CODES ================= */
+  const baseCliente = () => (CFG.clienteUrl || location.origin).replace(/\/$/, '');
   function svgQr(texto) {
     const q = qrcode(0, 'M'); q.addData(texto); q.make();
     return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
   }
-  function placa(p, comCheck) {
-    return '<div class="qr"><div class="cab"><img src="img/logo-branca.png" alt="Pesqueiro LG"></div>' +
-      '<p class="local">' + esc(p.nome) + '</p><div class="area">' + (p.area === 'lago' ? 'Lago' : 'Restaurante') + '</div>' +
-      svgQr(urlPonto(p.id)) + '<div class="chamada">Escaneie e peça sem sair ' + (p.area === 'lago' ? 'do lago' : 'da mesa') + '</div>' +
-      '<div class="link">' + esc(urlPonto(p.id).replace(/^https?:\/\//, '')) + '</div>' +
-      (comCheck ? '<label><input type="checkbox" data-qr="' + p.id + '"' + (est.qrSel.indexOf(p.id) >= 0 ? ' checked' : '') + '> Imprimir esta</label>' : '') + '</div>';
+  // Três jeitos de sinalizar: placa do lago (recomendado), número do banco (sem QR) e placa por banco.
+  function placas() {
+    const d = est.dados;
+    if (est.qrModo === 'lago') return LAGOS.map((l) => ({ id: 'lago:' + l.id, tipo: 'lago', titulo: l.nome, sub: 'Peça pelo celular', url: baseCliente() + '/?lago=' + l.id, chamada: 'Escaneie, digite o número do seu banco e o da sua ficha. A gente leva até você.' }));
+    const bancos = d.pontos.filter((p) => p.ativo && p.lago && (est.qrLago === 'todos' || p.lago === est.qrLago)).sort((a, b) => a.ordem - b.ordem);
+    if (est.qrModo === 'numero') return bancos.map((p) => ({ id: 'num:' + p.id, tipo: 'numero', titulo: nBanco(p.id), sub: (lagoDe(p.id) || {}).nome }));
+    return bancos.map((p) => ({ id: 'banco:' + p.id, tipo: 'banco', titulo: p.nome, sub: (lagoDe(p.id) || {}).nome, url: baseCliente() + '/?p=' + encodeURIComponent(p.id), chamada: 'Escaneie e peça sem sair do lago' }));
+  }
+  function placa(x, comCheck) {
+    const check = comCheck ? '<label><input type="checkbox" data-qr="' + esc(x.id) + '"' + (est.qrSel.indexOf(x.id) >= 0 ? ' checked' : '') + '> Imprimir esta</label>' : '';
+    if (x.tipo === 'numero') return '<div class="qr numero"><div class="sub-lago">' + esc(x.sub) + '</div><div class="grande">' + esc(x.titulo) + '</div><div class="rodape-num">Banco</div>' + check + '</div>';
+    return '<div class="qr' + (x.tipo === 'lago' ? ' de-lago' : '') + '"><div class="cab"><img src="img/logo-branca.png" alt="Pesqueiro LG"></div>' +
+      '<p class="local">' + esc(x.titulo) + '</p><div class="area">' + esc(x.sub) + '</div>' +
+      svgQr(x.url) + '<div class="chamada">' + esc(x.chamada) + '</div>' +
+      '<div class="link">' + esc(x.url.replace(/^https?:\/\//, '')) + '</div>' + check + '</div>';
   }
   function vQr() {
-    const d = est.dados; const ativos = d.pontos.filter((p) => p.ativo);
-    if (!est.qrSel) est.qrSel = ativos.map((p) => p.id);
-    $vista.innerHTML = '<div class="filtros"><button class="filtro" data-qrarea="lago">Marcar só o lago</button><button class="filtro" data-qrarea="restaurante">Marcar só o restaurante</button><button class="filtro" data-qrarea="todos">Marcar todas</button>' +
-      '<span class="espaco"></span><button class="btn pequeno sec" id="addPonto">+ Ponto no lago</button><button class="btn pequeno sec" id="addMesa">+ Mesa</button><button class="btn pequeno" id="imprimir">Imprimir placas (' + est.qrSel.length + ')</button></div>' +
-      '<p class="sub" style="margin:-4px 0 16px">Cada placa leva para ' + esc((CFG.clienteUrl || '').replace(/^https?:\/\//, '')) + ' já com o ponto marcado. Imprima, plastifique e prenda em cada ponto do lago e em cada mesa.</p>' +
-      '<div class="grade-qr">' + ativos.map((p) => placa(p, true)).join('') + '</div>';
-    $$('[data-qr]').forEach((c) => c.addEventListener('change', () => {
-      est.qrSel = c.checked ? est.qrSel.concat(c.dataset.qr) : est.qrSel.filter((x) => x !== c.dataset.qr); $('#imprimir').textContent = 'Imprimir placas (' + est.qrSel.length + ')';
-    }));
-    $$('[data-qrarea]').forEach((b) => b.addEventListener('click', () => { const a = b.dataset.qrarea; est.qrSel = ativos.filter((p) => a === 'todos' || p.area === a).map((p) => p.id); desenhar(); }));
-    $('#imprimir').addEventListener('click', () => {
-      const sel = ativos.filter((p) => est.qrSel.indexOf(p.id) >= 0);
-      if (!sel.length) { aviso('Marque pelo menos uma placa.', true); return; }
-      $('#impressao').innerHTML = sel.map((p) => placa(p, false)).join(''); window.print();
-    });
-    const add = async (area) => {
-      const doTipo = d.pontos.filter((p) => p.area === area);
-      const n = doTipo.length + 1; const id = (area === 'lago' ? 'L' : 'M') + n;
-      if (d.pontos.some((p) => p.id === id)) { aviso('Esse ponto já existe.', true); return; }
-      try { await Loja.salvarPonto({ id: id, nome: (area === 'lago' ? 'Ponto ' : 'Mesa ') + n, area: area, ordem: (area === 'lago' ? 0 : 100) + n, ativo: true }); est.qrSel.push(id); await carregar(); aviso((area === 'lago' ? 'Ponto ' : 'Mesa ') + n + ' criado.'); }
-      catch (e) { aviso('Não deu para criar.', true); }
+    const lista = placas();
+    if (!est.qrSel || est.qrSel.modo !== est.qrModo + est.qrLago) { est.qrSel = lista.map((x) => x.id); est.qrSel.modo = est.qrModo + est.qrLago; }
+    const MODOS = [['lago', 'Uma placa por lago'], ['numero', 'Números dos bancos'], ['banco', 'Uma placa por banco']];
+    const EXPLICA = {
+      lago: '<b>Recomendado.</b> São só 3 placas, uma na entrada de cada lago, sem poluir o visual. O QR já diz em qual lago a pessoa está, e ela digita o número do banco e o da ficha. Combine com os números dos bancos.',
+      numero: 'Plaquinhas só com o número, para pregar ou pintar em cada banco. É o que o cliente digita no celular quando usa a placa do lago.',
+      banco: 'Uma placa com QR em cada banco: o número do banco já vem preenchido. Mais prático para o cliente, mas são ' + est.dados.pontos.filter((p) => p.ativo && p.lago).length + ' placas espalhadas.'
     };
-    $('#addPonto').addEventListener('click', () => add('lago'));
-    $('#addMesa').addEventListener('click', () => add('restaurante'));
+    $vista.innerHTML = '<div class="filtros">' + MODOS.map((m) => '<button class="filtro" data-qrmodo="' + m[0] + '" aria-pressed="' + (est.qrModo === m[0]) + '">' + m[1] + '</button>').join('') +
+      '<span class="espaco"></span><button class="btn pequeno" id="imprimir">Imprimir (' + est.qrSel.length + ')</button></div>' +
+      '<p class="explica">' + EXPLICA[est.qrModo] + '</p>' +
+      (est.qrModo === 'lago' ? '' : '<div class="filtros">' + [['todos', 'Todos os lagos']].concat(LAGOS.map((l) => [l.id, l.nome])).map((f) => '<button class="filtro" data-qrlago="' + f[0] + '" aria-pressed="' + (est.qrLago === f[0]) + '">' + esc(f[1]) + '</button>').join('') + '</div>') +
+      '<div class="grade-qr' + (est.qrModo === 'numero' ? ' nums' : est.qrModo === 'lago' ? ' lagos' : '') + '">' + lista.map((x) => placa(x, true)).join('') + '</div>';
+    $$('[data-qr]').forEach((c) => c.addEventListener('change', () => {
+      const modo = est.qrSel.modo;
+      est.qrSel = c.checked ? est.qrSel.concat(c.dataset.qr) : est.qrSel.filter((x) => x !== c.dataset.qr); est.qrSel.modo = modo;
+      $('#imprimir').textContent = 'Imprimir (' + est.qrSel.length + ')';
+    }));
+    $$('[data-qrmodo]').forEach((b) => b.addEventListener('click', () => { est.qrModo = b.dataset.qrmodo; desenhar(); }));
+    $$('[data-qrlago]').forEach((b) => b.addEventListener('click', () => { est.qrLago = b.dataset.qrlago; desenhar(); }));
+    $('#imprimir').addEventListener('click', () => {
+      const sel = lista.filter((x) => est.qrSel.indexOf(x.id) >= 0);
+      if (!sel.length) { aviso('Marque pelo menos uma placa.', true); return; }
+      $('#impressao').innerHTML = sel.map((x) => placa(x, false)).join('');
+      document.body.classList.add(est.qrModo === 'lago' ? 'modo-lago' : est.qrModo === 'numero' ? 'modo-num' : 'modo-qr');
+      window.print();
+      setTimeout(() => document.body.classList.remove('modo-lago', 'modo-num', 'modo-qr'), 500);
+    });
   }
 
   /* ================= RESUMO DO DIA ================= */
   function vResumo() {
     const d = est.dados;
-    const pagas = d.comandas.filter((c) => c.status === 'paga' && c.fechada_em && hoje(c.fechada_em));
-    const fat = pagas.reduce((s, c) => s + Number(c.total), 0);
-    const emAberto = abertas().reduce((s, c) => s + totalAberto(c), 0);
     const pedHoje = d.pedidos.filter((p) => hoje(p.criado_em) && p.status !== 'cancelado');
-    const ticket = pagas.length ? fat / pagas.length : 0;
-    const peloCel = pedHoje.filter((p) => p.origem === 'cliente').length;
+    const totalApp = pedHoje.reduce((s, p) => s + Number(p.total), 0);
+    const fichas = Array.from(new Set(pedHoje.map((p) => p.comanda_id)));
+    const ticket = fichas.length ? totalApp / fichas.length : 0;
+    const lanc = pedHoje.filter((p) => p.lancado);
+    const pct = pedHoje.length ? Math.round(lanc.length / pedHoje.length * 100) : 100;
+    const falta = pedHoje.filter((p) => !p.lancado).reduce((s, p) => s + Number(p.total), 0);
 
-    const porForma = Object.keys(FORMAS).map((f) => [FORMAS[f], pagas.filter((c) => c.forma_pagamento === f).reduce((s, c) => s + Number(c.total), 0)]);
-    const maxF = Math.max.apply(null, porForma.map((x) => x[1]).concat(1));
     const contagem = {};
     pedHoje.forEach((p) => p.itens.forEach((i) => { const k = i.nome; contagem[k] = contagem[k] || { q: 0, v: 0, kg: i.unidade === 'kg' }; contagem[k].q += Number(i.qtd); contagem[k].v += i.preco * i.qtd; }));
-    const top = Object.entries(contagem).sort((a, b) => b[1].v - a[1].v).slice(0, 8);
-    const maxT = top.length ? top[0][1].v : 1;
-    const area = (a) => pedHoje.filter((p) => ponto(p.ponto_id).area === a).reduce((s, p) => s + Number(p.total), 0);
-    const lago = area('lago'); const rest = area('restaurante'); const maxA = Math.max(lago, rest, 1);
+    const top = Object.entries(contagem).sort((a, b) => b[1].q - a[1].q || b[1].v - a[1].v).slice(0, 8);
+    const maxT = top.length ? top[0][1].q : 1;
+    const porLago = LAGOS.map((l) => { const ps = pedHoje.filter((p) => (lagoDe(p.ponto_id) || {}).id === l.id); return [l.nome, ps.reduce((s, p) => s + Number(p.total), 0), ps.length]; });
+    const maxL = Math.max.apply(null, porLago.map((x) => x[1]).concat(1));
+    const horas = {};
+    pedHoje.forEach((p) => { const h = horaNum(p.criado_em); horas[h] = (horas[h] || 0) + 1; });
+    const hs = Object.keys(horas).map(Number).sort((a, b) => a - b);
+    const faixa = hs.length ? Array.from({ length: hs[hs.length - 1] - hs[0] + 1 }, (_, k) => hs[0] + k) : [];
+    const maxH = Math.max.apply(null, Object.values(horas).concat(1));
+    const pico = hs.length ? hs.reduce((a, b) => (horas[b] > horas[a] ? b : a)) : null;
 
     $vista.innerHTML = '<div class="kpis">' +
-      '<div class="painel kpi destaque"><small>Recebido hoje</small><div class="v">' + brl(fat) + '</div></div>' +
-      '<div class="painel kpi"><small>Em aberto nas comandas</small><div class="v">' + brl(emAberto) + '</div></div>' +
-      '<div class="painel kpi"><small>Ticket médio</small><div class="v">' + brl(ticket) + '</div></div>' +
-      '<div class="painel kpi"><small>Pedidos hoje</small><div class="v">' + pedHoje.length + '</div><small>' + peloCel + ' pelo celular</small></div></div>' +
-      '<div class="duas-col"><div class="painel"><h3>O que mais vendeu (em R$)</h3>' +
-      (top.length ? top.map((t) => '<div class="barra-h"><span class="nome" title="' + esc(t[0]) + '">' + esc(t[0]) + '</span><span class="trilho"><i style="width:' + (t[1].v / maxT * 100).toFixed(1) + '%"></i></span><span>' + brl(t[1].v) + '</span></div>').join('') : '<p class="vazio">Sem vendas ainda.</p>') +
-      '</div><div class="painel"><h3>Formas de pagamento</h3>' +
-      porForma.map((f) => '<div class="barra-h"><span>' + f[0] + '</span><span class="trilho"><i class="m" style="width:' + (f[1] / maxF * 100).toFixed(1) + '%"></i></span><span>' + brl(f[1]) + '</span></div>').join('') +
-      '<h3 style="margin-top:22px">Lago × restaurante (pedidos)</h3>' +
-      '<div class="barra-h"><span>Lago</span><span class="trilho"><i style="width:' + (lago / maxA * 100).toFixed(1) + '%"></i></span><span>' + brl(lago) + '</span></div>' +
-      '<div class="barra-h"><span>Restaurante</span><span class="trilho"><i class="m" style="width:' + (rest / maxA * 100).toFixed(1) + '%"></i></span><span>' + brl(rest) + '</span></div>' +
-      '</div></div>';
+      '<div class="painel kpi destaque"><small>Pedido pelo app hoje</small><div class="v">' + brl(totalApp) + '</div><small>' + pedHoje.length + ' pedido' + (pedHoje.length === 1 ? '' : 's') + '</small></div>' +
+      '<div class="painel kpi"><small>Fichas que pediram</small><div class="v">' + fichas.length + '</div><small>média de ' + brl(ticket) + ' por ficha</small></div>' +
+      '<div class="painel kpi' + (pct < 100 ? ' atencao' : '') + '"><small>Lançado no caixa</small><div class="v">' + pct + '%</div><small>' + (falta ? 'faltam ' + brl(falta) : 'tudo conferido') + '</small></div>' +
+      '<div class="painel kpi"><small>Horário de pico</small><div class="v">' + (pico == null ? '–' : pico + 'h') + '</div><small>' + (pico == null ? 'sem pedidos ainda' : horas[pico] + ' pedido' + (horas[pico] === 1 ? '' : 's') + ' nessa hora') + '</small></div></div>' +
+      '<div class="duas-col"><div class="painel"><h3>O que mais saiu</h3>' +
+      (top.length ? top.map((t) => '<div class="barra-h"><span class="nome" title="' + esc(t[0]) + '">' + esc(t[0]) + '</span><span class="trilho"><i style="width:' + (t[1].q / maxT * 100).toFixed(1) + '%"></i></span><span>' + (t[1].kg ? String(t[1].q).replace('.', ',') + ' kg' : t[1].q + 'x') + '</span></div>').join('') : '<p class="vazio">Sem pedidos ainda.</p>') +
+      '</div><div class="painel"><h3>Por lago</h3>' +
+      porLago.map((x) => '<div class="barra-h"><span>' + esc(x[0]) + '</span><span class="trilho"><i class="m" style="width:' + (x[1] / maxL * 100).toFixed(1) + '%"></i></span><span>' + brl(x[1]) + '</span></div>').join('') +
+      '<h3 style="margin-top:22px">Pedidos por horário</h3>' +
+      (faixa.length ? '<div class="horas">' + faixa.map((h) => '<div class="hora-col' + (h === pico ? ' pico' : '') + '" title="' + (horas[h] || 0) + ' pedido(s) às ' + h + 'h"><span class="b" style="height:' + ((horas[h] || 0) / maxH * 100).toFixed(0) + '%"></span><small>' + h + 'h</small></div>').join('') + '</div>' : '<p class="vazio">Sem pedidos ainda.</p>') +
+      '</div></div>' +
+      '<p class="sub" style="margin-top:16px">Os valores são só do que foi pedido pelo app. O faturamento total do dia continua no sistema do caixa.</p>';
   }
 
   /* ---------- navegação e início ---------- */

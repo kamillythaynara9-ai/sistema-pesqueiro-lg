@@ -8,7 +8,7 @@
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#1a194e">
   <meta property="og:title" content="Sistema Pesqueiro LG">
-  <meta property="og:description" content="Pedidos do lago e do restaurante, comandas e caixa.">
+  <meta property="og:description" content="Pedidos feitos nos lagos, fichas e cozinha.">
   <meta property="og:image" content="og.jpg">
   <link rel="icon" href="img/icone.png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
@@ -24,7 +24,7 @@
   <section class="login" id="telaLogin" hidden>
     <div class="login-foto">
       <img src="img/logo-branca.png" alt="Pesqueiro LG" class="login-logo">
-      <p>Pedidos do lago e do restaurante, comandas e caixa num lugar só.</p>
+      <p>Pedidos dos lagos, fichas e cozinha num lugar só.</p>
     </div>
     <form class="login-form" id="formLogin" novalidate>
       <h1>Entrar no sistema</h1>
@@ -43,10 +43,10 @@
       <img src="img/logo-branca.png" alt="Pesqueiro LG" class="lateral-logo">
       <nav class="menu" id="menu" aria-label="Seções">
         <button data-vista="pedidos"><svg viewBox="0 0 24 24"><path d="M3 11h18M5 11a7 7 0 0 1 14 0M12 4V3M4 15h16l-1 3H5z"/></svg><span>Pedidos</span><b class="cont" id="contPedidos"></b></button>
-        <button data-vista="comandas"><svg viewBox="0 0 24 24"><path d="M5 2v20l2.5-1.5L10 22l2-1.5 2 1.5 2.5-1.5L19 22V2l-2.5 1.5L14 2l-2 1.5L10 2 7.5 3.5z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg><span>Comandas</span><b class="cont" id="contComandas"></b></button>
-        <button data-vista="pontos"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Pontos</span><b class="cont alerta" id="contChamados"></b></button>
+        <button data-vista="comandas"><svg viewBox="0 0 24 24"><path d="M5 2v20l2.5-1.5L10 22l2-1.5 2 1.5 2.5-1.5L19 22V2l-2.5 1.5L14 2l-2 1.5L10 2 7.5 3.5z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg><span>Fichas</span><b class="cont" id="contComandas"></b></button>
+        <button data-vista="pontos"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Lagos</span><b class="cont alerta" id="contChamados"></b></button>
         <button data-vista="cardapio"><svg viewBox="0 0 24 24"><path d="M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4z"/><path d="M8 9h8M8 13h6"/></svg><span>Cardápio</span></button>
-        <button data-vista="qr"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg><span>QR codes</span></button>
+        <button data-vista="qr"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg><span>Placas e QR</span></button>
         <button data-vista="resumo"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Resumo do dia</span></button>
       </nav>
       <div class="lateral-pe">
@@ -58,7 +58,7 @@
     <main class="principal">
       <header class="barra">
         <div>
-          <h1 id="titulo">Pedidos</h1>
+          <h1 id="titulo">Pedidos do lago</h1>
           <p id="subtitulo" class="sub"></p>
         </div>
         <div class="barra-acoes">

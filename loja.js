@@ -7,7 +7,7 @@
   const D = window.PLG_DADOS;
   const forcarDemo = /[?&]demo\b/.test(location.search);
   const DEMO = forcarDemo || !CFG.supabaseUrl || !CFG.supabaseKey;
-  const CHAVE = 'plg-demo-v1';
+  const CHAVE = 'plg-demo-v2';
 
   let sb = null;
   if (!DEMO && window.supabase) {
@@ -58,58 +58,58 @@
       const c = e.cardapio.find((x) => x.id === id);
       return Object.assign({ id: id, nome: c.nome, preco: c.preco, qtd: qtd, unidade: c.unidade }, extra || {});
     };
-    const comanda = (ponto, nome, abertaMin, status, extra) => {
+    const comanda = (ponto, ficha, nome, abertaMin, status, extra) => {
       const c = Object.assign({
-        id: uid(), numero: ++e.seq.comanda, token: uid(), ponto_id: ponto, nome: nome,
+        id: uid(), numero: ++e.seq.comanda, token: uid(), ponto_id: ponto, ficha: String(ficha), nome: nome,
         celular: '(11) 9' + Math.floor(1000 + Math.random() * 8999) + '-' + Math.floor(1000 + Math.random() * 8999),
         status: status, aberta_em: min(abertaMin), fechada_em: null, forma_pagamento: null, desconto: 0, total: 0
       }, extra || {});
       e.comandas.push(c); return c;
     };
-    const pedido = (c, itens, criadoMin, status, obs, origem) => {
+    const pedido = (c, itens, criadoMin, status, obs, lancado) => {
       e.pedidos.push({
         id: uid(), numero: ++e.seq.pedido, comanda_id: c.id, ponto_id: c.ponto_id, itens: itens,
-        obs: obs || '', total: totalItens(itens), status: status, origem: origem || 'cliente',
+        obs: obs || '', total: totalItens(itens), status: status, origem: 'cliente', lancado: !!lancado,
         criado_em: min(criadoMin), atualizado_em: min(Math.max(0, criadoMin - 2))
       });
     };
 
-    // Comandas já pagas hoje (para o resumo do dia)
-    const pagas = [
-      ['L2', 'Sérgio', 300, 'pix', [['isca-tilapia', 1], ['heineken-600', 3]]],
-      ['M4', 'Família Rocha', 280, 'credito', [['tilapia-posta', 1], ['parm-frango', 2], ['coca-2l', 1]]],
-      ['L7', 'Paulo', 250, 'dinheiro', [['pastel-tilapia', 2], ['cerveja-600', 2, { opcao: 'Amstel' }], ['cadeira', 1]]],
-      ['M1', 'Ana e Luís', 220, 'debito', [['file-tilapia', 2], ['suco-natural', 2, { opcao: 'Maracujá' }]]],
-      ['L5', 'Marcos', 200, 'pix', [['batata', 1], ['cerveja-lata', 6], ['bolinho-tilapia', 4]]],
-      ['M6', 'Cláudia', 170, 'pix', [['contra-file', 1], ['lata-ks', 1, { opcao: 'Guaraná' }]]]
+    // Fichas que já foram embora hoje (para o resumo do dia)
+    const encerradas = [
+      ['E2', 4, 'Sérgio', 300, [['isca-tilapia', 1], ['heineken-600', 3]]],
+      ['T6', 7, 'Família Rocha', 280, [['tilapia-posta', 1], ['coca-2l', 1]]],
+      ['E7', 9, 'Paulo', 250, [['pastel-tilapia', 2], ['cerveja-600', 2, { opcao: 'Amstel' }]]],
+      ['G1', 11, 'Ana e Luís', 220, [['batata', 1], ['suco-natural', 2, { opcao: 'Maracujá' }]]],
+      ['T3', 12, 'Marcos', 200, [['bolinho-tilapia', 6], ['cerveja-lata', 6]]],
+      ['E10', 14, 'Cláudia', 170, [['pastel-queijo', 2], ['lata-ks', 1, { opcao: 'Guaraná' }]]]
     ];
-    pagas.forEach(function (p) {
-      const c = comanda(p[0], p[1], p[2], 'paga');
+    encerradas.forEach(function (p) {
+      const c = comanda(p[0], p[1], p[2], p[3], 'paga');
       const itens = p[4].map((x) => item(x[0], x[1], x[2]));
-      pedido(c, itens, p[2] - 5, 'entregue');
-      c.total = totalItens(itens); c.forma_pagamento = p[3]; c.fechada_em = min(p[2] - 60);
+      pedido(c, itens, p[3] - 5, 'entregue', '', true);
+      c.total = totalItens(itens); c.forma_pagamento = 'caixa'; c.fechada_em = min(p[3] - 60);
     });
 
-    // Comandas abertas agora
-    const c1 = comanda('L3', 'João Pedro', 95, 'aberta');
-    pedido(c1, [item('cadeira', 1), item('cerveja-600', 2, { opcao: 'Skol' })], 90, 'entregue');
-    pedido(c1, [item('isca-tilapia', 1), item('mandioca', 1)], 6, 'preparo', 'Isca bem sequinha');
+    // Fichas no lago agora
+    const c1 = comanda('E3', 15, 'João Pedro', 95, 'aberta');
+    pedido(c1, [item('cerveja-600', 2, { opcao: 'Skol' })], 90, 'entregue', '', true);
+    pedido(c1, [item('isca-tilapia', 1), item('mandioca', 1)], 6, 'preparo', 'Isca bem sequinha', true);
 
-    const c2 = comanda('L8', 'Renata', 40, 'aberta');
+    const c2 = comanda('T8', 17, 'Renata', 40, 'aberta');
     pedido(c2, [item('pastel-carne-queijo', 2), item('suco-natural', 1, { opcao: 'Laranja' })], 2, 'novo');
 
-    const c3 = comanda('L1', 'Seu Antônio', 130, 'conta');
-    pedido(c3, [item('cadeira', 2), item('heineken-lata', 4)], 125, 'entregue');
-    pedido(c3, [item('pescada-file', 1.2, { obs: 'Peixe pescado, pesado no balcão' })], 30, 'entregue', '', 'equipe');
+    const c3 = comanda('E1', 6, 'Seu Antônio', 130, 'conta');
+    pedido(c3, [item('heineken-lata', 4)], 125, 'entregue', '', true);
+    pedido(c3, [item('calabresa-acebolada', 1)], 40, 'entregue', '', false);
 
-    const c4 = comanda('M2', 'Mesa da Carla', 25, 'aberta');
-    pedido(c4, [item('file-frango', 1), item('parm-tilapia', 1, { obs: 'Sem salada' }), item('refri-1l', 1)], 12, 'pronto');
+    const c4 = comanda('G4', 16, 'Carla', 25, 'aberta');
+    pedido(c4, [item('batata', 1, { obs: 'Bem crocante' }), item('refri-1l', 1)], 12, 'pronto', '', true);
 
-    const c5 = comanda('L11', 'Bruno', 15, 'aberta');
+    const c5 = comanda('T11', 18, 'Bruno', 15, 'aberta');
     pedido(c5, [item('coxinha', 3), item('cerveja-lata', 2)], 1, 'novo');
 
-    e.chamados.push({ id: uid(), comanda_id: c3.id, ponto_id: 'L1', tipo: 'conta', obs: '', status: 'aberto', criado_em: min(4) });
-    e.chamados.push({ id: uid(), comanda_id: c1.id, ponto_id: 'L3', tipo: 'peixe', obs: 'Pesquei 3 tilápias, quero limpar em filé', status: 'aberto', criado_em: min(3) });
+    e.chamados.push({ id: uid(), comanda_id: c3.id, ponto_id: 'E1', tipo: 'conta', obs: '', status: 'aberto', criado_em: min(4) });
+    e.chamados.push({ id: uid(), comanda_id: c1.id, ponto_id: 'E3', tipo: 'peixe', obs: 'Pesquei 3 tilápias, quero limpar em filé', status: 'aberto', criado_em: min(3) });
 
     e.comandas.forEach((c) => { if (c.status !== 'paga') c.total = totalComanda(e, c.id); });
     return e;
@@ -220,7 +220,7 @@
         const e = estadoDemo();
         return ler('plg-visitas-demo', []).filter((v) => v.conta === c.id).map(function (v) {
           const k = e.comandas.find((x) => x.token === v.token); if (!k) return null;
-          return { numero: k.numero, ponto_id: k.ponto_id, aberta_em: k.aberta_em, status: k.status, total: k.status === 'paga' ? k.total : totalComanda(e, k.id) };
+          return { numero: k.numero, ficha: k.ficha, ponto_id: k.ponto_id, aberta_em: k.aberta_em, status: k.status, total: k.status === 'paga' ? k.total : totalComanda(e, k.id) };
         }).filter(Boolean).slice(-10).reverse();
       }
       const { data, error } = await sb.rpc('cliente_visitas');
@@ -239,19 +239,21 @@
       const { data, error } = await sb.from('cardapio').select('*').order('ordem');
       if (error) throw error; return data.map((c) => Object.assign(c, { preco: Number(c.preco) }));
     },
-    async abrirComanda(ponto, nome, celular) {
+    async abrirComanda(ponto, nome, celular, ficha) {
       nome = String(nome || '').trim().slice(0, 60); celular = String(celular || '').trim().slice(0, 20);
+      ficha = String(ficha || '').replace(/\D/g, '').slice(0, 6);
       if (nome.length < 2) throw new Error('Digite seu nome.');
+      if (!ficha) throw new Error('Digite o número da sua ficha.');
       if (DEMO) {
         const e = estadoDemo();
-        if (!e.pontos.some((p) => p.id === ponto && p.ativo)) throw new Error('Ponto não encontrado.');
-        const c = { id: uid(), numero: ++e.seq.comanda, token: uid(), ponto_id: ponto, nome: nome, celular: celular, status: 'aberta', aberta_em: agora(), fechada_em: null, forma_pagamento: null, desconto: 0, total: 0 };
+        if (!e.pontos.some((p) => p.id === ponto && p.ativo)) throw new Error('Banco não encontrado. Confira o número.');
+        const c = { id: uid(), numero: ++e.seq.comanda, token: uid(), ponto_id: ponto, ficha: ficha, nome: nome, celular: celular, status: 'aberta', aberta_em: agora(), fechada_em: null, forma_pagamento: null, desconto: 0, total: 0 };
         e.comandas.push(c); salvarDemo(e);
         const conta = ler('plg-conta-demo', null);
         if (conta) { const vs = ler('plg-visitas-demo', []); vs.push({ conta: conta.id, token: c.token }); gravar('plg-visitas-demo', vs); }
         return { token: c.token, numero: c.numero };
       }
-      const { data, error } = await sb.rpc('cliente_abrir', { p_ponto: ponto, p_nome: nome, p_celular: celular });
+      const { data, error } = await sb.rpc('cliente_abrir', { p_ponto: ponto, p_nome: nome, p_celular: celular, p_ficha: ficha });
       if (error) throw new Error(error.message); return data;
     },
     async mudarPonto(token, ponto) {
@@ -268,7 +270,7 @@
         const e = estadoDemo(); const c = e.comandas.find((x) => x.token === token);
         if (!c || c.status === 'paga' || c.status === 'cancelada') throw new Error('Sua comanda já foi fechada. Faça um novo cadastro.');
         const its = precificar(e.cardapio, itens, 'cliente');
-        const p = { id: uid(), numero: ++e.seq.pedido, comanda_id: c.id, ponto_id: c.ponto_id, itens: its, obs: String(obs || '').slice(0, 200), total: totalItens(its), status: 'novo', origem: 'cliente', criado_em: agora(), atualizado_em: agora() };
+        const p = { id: uid(), numero: ++e.seq.pedido, comanda_id: c.id, ponto_id: c.ponto_id, itens: its, obs: String(obs || '').slice(0, 200), total: totalItens(its), status: 'novo', origem: 'cliente', lancado: false, criado_em: agora(), atualizado_em: agora() };
         e.pedidos.push(p); c.total = totalComanda(e, c.id); salvarDemo(e);
         return { numero: p.numero };
       }
@@ -287,10 +289,16 @@
           const ordem = ['novo', 'preparo', 'pronto', 'entregue'];
           if (p.status !== 'cancelado' && ordem.indexOf(novo) > ordem.indexOf(p.status)) { p.status = novo; p.atualizado_em = agora(); mudou = true; }
         });
+        // Na demonstração o caixa confirma o pagamento sozinho alguns segundos depois de pedir a conta.
+        if (c.status === 'conta' && c.conta_em && Date.now() - new Date(c.conta_em) > 10000) {
+          c.total = totalComanda(e, c.id); c.status = 'paga'; c.forma_pagamento = 'caixa'; c.fechada_em = agora();
+          e.chamados.forEach((x) => { if (x.comanda_id === c.id) x.status = 'atendido'; });
+          mudou = true;
+        }
         if (mudou) gravar(CHAVE, e);
         const chamados = e.chamados.filter((x) => x.comanda_id === c.id && x.status === 'aberto');
         return {
-          comanda: { numero: c.numero, nome: c.nome, ponto_id: c.ponto_id, status: c.status, aberta_em: c.aberta_em, total: totalComanda(e, c.id) },
+          comanda: { numero: c.numero, ficha: c.ficha, nome: c.nome, ponto_id: c.ponto_id, status: c.status, aberta_em: c.aberta_em, total: totalComanda(e, c.id) },
           pedidos: e.pedidos.filter((p) => p.comanda_id === c.id).sort((a, b) => b.criado_em.localeCompare(a.criado_em)),
           chamados: chamados.map((x) => x.tipo)
         };
@@ -305,7 +313,7 @@
         if (!e.chamados.some((x) => x.comanda_id === c.id && x.tipo === tipo && x.status === 'aberto')) {
           e.chamados.push({ id: uid(), comanda_id: c.id, ponto_id: c.ponto_id, tipo: tipo, obs: String(obs || '').slice(0, 200), status: 'aberto', criado_em: agora() });
         }
-        if (tipo === 'conta') c.status = 'conta';
+        if (tipo === 'conta') { c.status = 'conta'; c.conta_em = agora(); }
         salvarDemo(e); return;
       }
       const { error } = await sb.rpc('cliente_chamar', { p_token: token, p_tipo: tipo, p_obs: obs || '' });
@@ -365,20 +373,35 @@
       const { error } = await sb.from('pedidos').update({ status: status }).eq('id', id);
       if (error) throw error;
     },
+    /* A equipe marca que já passou o pedido para o sistema do caixa da casa */
+    async marcarLancado(id, valor) {
+      if (DEMO) { const e = estadoDemo(); const p = e.pedidos.find((x) => x.id === id); if (p) { p.lancado = !!valor; salvarDemo(e); } return; }
+      const { error } = await sb.from('pedidos').update({ lancado: !!valor }).eq('id', id);
+      if (error) throw error;
+    },
     async atenderChamado(id) {
       if (DEMO) { const e = estadoDemo(); const x = e.chamados.find((c) => c.id === id); if (x) x.status = 'atendido'; salvarDemo(e); return; }
       const { error } = await sb.from('chamados').update({ status: 'atendido' }).eq('id', id);
       if (error) throw error;
     },
     /* Comanda aberta pela equipe (mesa do restaurante, balcão) */
-    async novaComanda(ponto, nome) {
+    /* Equipe corrige o número da ficha quando o cliente digitou errado */
+    async corrigirFicha(comandaId, ficha) {
+      ficha = String(ficha || '').replace(/\D/g, '').slice(0, 6);
+      if (!ficha) throw new Error('Digite o número da ficha.');
+      if (DEMO) { const e = estadoDemo(); const c = e.comandas.find((x) => x.id === comandaId); if (c) { c.ficha = ficha; salvarDemo(e); } return; }
+      const { error } = await sb.from('comandas').update({ ficha: ficha }).eq('id', comandaId);
+      if (error) throw error;
+    },
+    async novaComanda(ponto, nome, ficha) {
+      ficha = String(ficha || '').replace(/\D/g, '').slice(0, 6);
       nome = String(nome || '').trim().slice(0, 60) || 'Cliente';
       if (DEMO) {
         const e = estadoDemo();
-        const c = { id: uid(), numero: ++e.seq.comanda, token: uid(), ponto_id: ponto, nome: nome, celular: '', status: 'aberta', aberta_em: agora(), fechada_em: null, forma_pagamento: null, desconto: 0, total: 0 };
+        const c = { id: uid(), numero: ++e.seq.comanda, token: uid(), ponto_id: ponto, ficha: ficha, nome: nome, celular: '', status: 'aberta', aberta_em: agora(), fechada_em: null, forma_pagamento: null, desconto: 0, total: 0 };
         e.comandas.push(c); salvarDemo(e); return c.id;
       }
-      const { data, error } = await sb.from('comandas').insert({ ponto_id: ponto, nome: nome }).select('id').single();
+      const { data, error } = await sb.from('comandas').insert({ ponto_id: ponto, nome: nome, ficha: ficha }).select('id').single();
       if (error) throw error; return data.id;
     },
     /* Lançar itens pela equipe (garçom, peixe pesado no balcão) */
@@ -430,7 +453,7 @@
       let c = null;
       if (livres.length && Math.random() < 0.6) {
         const p = livres[Math.floor(Math.random() * livres.length)];
-        c = { id: uid(), numero: ++e.seq.comanda, token: uid(), ponto_id: p.id, nome: nomes[Math.floor(Math.random() * nomes.length)], celular: '', status: 'aberta', aberta_em: agora(), fechada_em: null, forma_pagamento: null, desconto: 0, total: 0 };
+        c = { id: uid(), numero: ++e.seq.comanda, token: uid(), ponto_id: p.id, ficha: String(19 + e.comandas.filter((x) => x.status !== 'paga').length + Math.floor(Math.random() * 3)), nome: nomes[Math.floor(Math.random() * nomes.length)], celular: '', status: 'aberta', aberta_em: agora(), fechada_em: null, forma_pagamento: null, desconto: 0, total: 0 };
         e.comandas.push(c);
       } else {
         const abertas = e.comandas.filter((x) => x.status === 'aberta');
@@ -452,7 +475,7 @@
         if (x[2]) it.opcao = x[2];
         return it;
       });
-      e.pedidos.push({ id: uid(), numero: ++e.seq.pedido, comanda_id: c.id, ponto_id: c.ponto_id, itens: its, obs: '', total: totalItens(its), status: 'novo', origem: 'cliente', criado_em: agora(), atualizado_em: agora() });
+      e.pedidos.push({ id: uid(), numero: ++e.seq.pedido, comanda_id: c.id, ponto_id: c.ponto_id, itens: its, obs: '', total: totalItens(its), status: 'novo', origem: 'cliente', lancado: false, criado_em: agora(), atualizado_em: agora() });
       c.total = totalComanda(e, c.id);
       salvarDemo(e);
     },

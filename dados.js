@@ -103,9 +103,16 @@ window.PLG_DADOS = (function () {
     };
   });
 
+  // 3 lagos, cada um com bancos numerados. O id do ponto é a letra do lago + o número do banco (E3 = Lago Esportivo, banco 3).
+  const lagos = [
+    { id: 'laguinho', nome: 'Laguinho', letra: 'G', bancos: 10 },
+    { id: 'esportivo', nome: 'Lago Esportivo', letra: 'E', bancos: 15 },
+    { id: 'tilapia', nome: 'Lago de Tilápia', letra: 'T', bancos: 15 }
+  ];
   const pontos = [];
-  for (let i = 1; i <= 12; i++) pontos.push({ id: 'L' + i, nome: 'Ponto ' + i, area: 'lago', ordem: i, ativo: true });
-  for (let i = 1; i <= 10; i++) pontos.push({ id: 'M' + i, nome: 'Mesa ' + i, area: 'restaurante', ordem: 100 + i, ativo: true });
+  lagos.forEach(function (l, k) {
+    for (let i = 1; i <= l.bancos; i++) pontos.push({ id: l.letra + i, nome: 'Banco ' + i, area: 'lago', lago: l.id, ordem: (k + 1) * 100 + i, ativo: true });
+  });
 
-  return { categorias: categorias, cardapio: cardapio, pontos: pontos };
+  return { categorias: categorias, cardapio: cardapio, pontos: pontos, lagos: lagos };
 })();
